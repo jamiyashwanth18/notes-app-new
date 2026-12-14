@@ -141,14 +141,22 @@ def current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     session: Annotated[Session, Depends(get_db)],
 ) -> User:
-    """The signed-in user. Add `Depends(current_user)` to any route that needs one."""
+    """The signed-in user, from either bearer token this application issues: the
+    scaffold's test-kit JWT (POST /auth/login) or an SSO session's opaque token (GET
+    /auth/sso/callback, US-001). US-003's admin actions are reached through whichever
+    one the caller signed in with, so both must resolve here, not only the JWT.
+    Add `Depends(current_user)` to any route that needs a signed-in identity.
+    """
     if credentials is None:
         raise _refused()
     try:
         claims = jwt.decode(credentials.credentials, _SECRET, algorithms=[_ALGORITHM])
         key = _KEY_COLUMN.type.python_type(claims["sub"])
     except (jwt.PyJWTError, KeyError, TypeError, ValueError):
-        raise _refused() from None
+        user = resolve_sso_session(session, credentials.credentials)
+        if user is None:
+            raise _refused() from None
+        return user
     user = session.get(User, key)
     if user is None or not user.active:
         raise _refused()
