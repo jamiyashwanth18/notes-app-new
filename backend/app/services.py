@@ -26,6 +26,7 @@ from app.errors import (
     NOTE_NOT_FOUND,
     SPACE_NOT_FOUND,
     SSO_SIGN_IN_FAILED,
+    TITLE_REQUIRED,
     USER_NOT_FOUND,
 )
 from app.models import Note, Space, SpaceMembership, User, UserSession
@@ -360,10 +361,13 @@ def create_note_for_member(
     """Create a note in `space_id` (US-006, AC-013): any member of the space may add
     one to it.
 
-    Raises SPACE_NOT_FOUND when `space_id` names no space, and NOT_SPACE_MEMBER when
+    Raises SPACE_NOT_FOUND when `space_id` names no space, NOT_SPACE_MEMBER when
     `user` does not belong to it (AC-012): a non-member can add nothing to a space
-    they do not belong to.
+    they do not belong to. Raises TITLE_REQUIRED, creating no note, when `title` is
+    blank (US-007, AC-014).
     """
+    if not title or not title.strip():
+        raise HTTPException(*TITLE_REQUIRED)
     _get_space_or_404(session, space_id)
     _require_space_member(session, space_id, user)
     note = Note(
