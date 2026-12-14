@@ -30,3 +30,18 @@ class UserRead(ApiModel):
     id: str
     email: str
     role: str
+
+
+class SsoCallbackResponse(ApiModel):
+    """What GET /auth/sso/callback returns once the IdP's assertion/code is validated and
+    a server-side session has been created: an opaque bearer token for that session."""
+
+    token: str
+
+
+class CurrentUserResponse(ApiModel):
+    """What GET /me returns: the signed-in user's identity and global role."""
+
+    id: str
+    email: str
+    role: str

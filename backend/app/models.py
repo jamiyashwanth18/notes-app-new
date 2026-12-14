@@ -1,6 +1,8 @@
 """SQLAlchemy models: one class per entity in the approved data model."""
 
-from sqlalchemy import String
+from datetime import datetime
+
+from sqlalchemy import DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -11,5 +13,21 @@ class User(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
     email: Mapped[str] = mapped_column(String(255), nullable=False)
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Nullable: an identity the corporate IdP signs in (US-001) is never given a local
+    # password (NFR-004). Only the scaffold's test-kit users (app/auth.py) set one.
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     role: Mapped[str] = mapped_column(String(50), nullable=False)
+
+
+class UserSession(Base):
+    """A server-side SSO session (US-001): created once the IdP's assertion/code is
+    validated and the identity is an authorised member of staff. Its bearer token is
+    never stored, only a hash of it, so a leaked row cannot be replayed as a token."""
+
+    __tablename__ = "sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

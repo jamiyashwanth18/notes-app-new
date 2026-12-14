@@ -51,3 +51,62 @@ def test_the_seed_makes_its_users_once(db_session: Session) -> None:
 
     assert seed(db_session, settings) == 2
     assert seed(db_session, settings) == 0
+
+
+# US-001: Sign in through corporate SSO -----------------------------------------------
+
+
+def test_tc001_successful_sso_sign_in_creates_session_and_recognised_identity(
+    client: TestClient,
+) -> None:
+    login_response = client.get("/auth/sso/login", follow_redirects=False)
+    assert login_response.status_code in (302, 303, 307, 308)
+    assert login_response.headers.get("location")
+
+    callback_response = client.get(
+        "/auth/sso/callback", params={"assertion": "valid-saml-assertion-001"}
+    )
+    assert callback_response.status_code == 200
+    tok = callback_response.json()["token"]
+    assert tok
+
+    me_response = client.get("/me", headers={"Authorization": f"Bearer {tok}"})
+    assert me_response.status_code == 200
+    me_body = me_response.json()
+    assert me_body["email"] == "priya@example.com"
+    assert me_body["role"]
+
+    home_response = client.get("/home", headers={"Authorization": f"Bearer {tok}"})
+    assert home_response.status_code == 200
+
+
+def test_tc003_rejected_sso_assertion_creates_no_session(client: TestClient) -> None:
+    login_response = client.get("/auth/sso/login", follow_redirects=False)
+    assert login_response.status_code in (302, 303, 307, 308)
+    assert login_response.headers.get("location")
+
+    callback_response = client.get(
+        "/auth/sso/callback", params={"assertion": "expired-assertion-002"}
+    )
+    assert callback_response.status_code != 200
+    assert "token" not in callback_response.text
+
+    me_response = client.get("/me")
+    assert me_response.status_code == 401
+
+
+def test_tc005_successful_idp_auth_for_unauthorised_user_creates_no_session(
+    client: TestClient,
+) -> None:
+    login_response = client.get("/auth/sso/login", follow_redirects=False)
+    assert login_response.status_code in (302, 303, 307, 308)
+    assert login_response.headers.get("location")
+
+    callback_response = client.get(
+        "/auth/sso/callback", params={"assertion": "valid-assertion-unauthorised-003"}
+    )
+    assert callback_response.status_code != 200
+    assert "token" not in callback_response.text
+
+    me_response = client.get("/me")
+    assert me_response.status_code == 401

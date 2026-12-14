@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from app.auth import ADMIN_ROLE, USER_ROLE, ensure_user
+from app.auth import ADMIN_ROLE, USER_ROLE, ensure_staff_user, ensure_user
 from app.database import SessionLocal
 
 
@@ -30,6 +30,10 @@ SEED_USERS = (
     SeedUser("SMOKE_TEST_EMAIL", "SMOKE_TEST_PASSWORD", USER_ROLE),
 )
 
+# The staff the corporate IdP can sign in through SSO (US-001). They have no password
+# (NFR-004), so they are provisioned here rather than through SEED_USERS above.
+AUTHORISED_STAFF = (("priya@example.com", USER_ROLE),)
+
 
 def seed(session: Session, settings: Mapping[str, str] | None = None) -> int:
     """Create each configured user that does not exist yet. Returns how many were made."""
@@ -43,9 +47,18 @@ def seed(session: Session, settings: Mapping[str, str] | None = None) -> int:
     return created
 
 
+def seed_authorised_staff(session: Session) -> int:
+    """Provision the known SSO staff roster. Returns how many were created."""
+    created = 0
+    for email, role in AUTHORISED_STAFF:
+        created += ensure_staff_user(session, email=email, role=role)
+    return created
+
+
 def seed_from_env() -> int:
     with SessionLocal() as session:
         created = seed(session)
+        created += seed_authorised_staff(session)
         session.commit()
     return created
 
