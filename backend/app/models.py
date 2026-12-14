@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -47,6 +47,22 @@ class SpaceMembership(Base):
     space_id: Mapped[str] = mapped_column(String(36), ForeignKey("spaces.id"), nullable=False)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     role: Mapped[str] = mapped_column(String(50), nullable=False)
+
+
+class Note(Base):
+    """A note that belongs to one space (US-006): visible only to the members of
+    that space (NFR-001). Created in a folder and/or tagged for later filtering
+    (GET /spaces/{id}/notes); its content is readable and editable according to the
+    caller's role in the space (AC-013)."""
+
+    __tablename__ = "notes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    space_id: Mapped[str] = mapped_column(String(36), ForeignKey("spaces.id"), nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    folder: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
 
 
 class UserSession(Base):

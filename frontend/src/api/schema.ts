@@ -282,11 +282,32 @@ export interface paths {
         };
         /**
          * Get Space
-         * @description Read a space (US-014). Not yet implemented beyond the placeholder; refused
-         *     when the session does not resolve (US-002, US-003), which is the only behaviour
-         *     this sprint's tests need from it.
+         * @description Read a space (US-006, AC-012, AC-013). Refused with SPACE_NOT_FOUND when `id`
+         *     names no space, and with NOT_SPACE_MEMBER when the caller does not belong to it.
          */
         get: operations["get_space_spaces__id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{id}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Space Notes
+         * @description List the notes of a space, optionally narrowed to one `folder` or `tag`
+         *     (US-006, AC-013). Refused with SPACE_NOT_FOUND when `id` names no space, and
+         *     with NOT_SPACE_MEMBER when the caller does not belong to it (AC-012).
+         */
+        get: operations["list_space_notes_spaces__id__notes_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -304,9 +325,9 @@ export interface paths {
         };
         /**
          * Get Note
-         * @description Read a note (US-014). Not yet implemented beyond the placeholder; refused
-         *     when the session does not resolve (US-002, US-003), which is the only behaviour
-         *     this sprint's tests need from it.
+         * @description Read a note (US-006, AC-012, AC-013). Refused with NOTE_NOT_FOUND when `id`
+         *     names no note, and with NOT_SPACE_MEMBER when the caller does not belong to the
+         *     space it is in.
          */
         get: operations["get_note_notes__id__get"];
         put?: never;
@@ -445,12 +466,40 @@ export interface components {
             revoked: boolean;
         };
         /**
+         * NoteListResponse
+         * @description What GET /spaces/{id}/notes returns: the notes of that space the caller
+         *     belongs to (US-006, AC-013), optionally narrowed to one `folder` or `tag`.
+         *     Refused with NOT_SPACE_MEMBER when the caller is not a member of the space
+         *     (AC-012), and with SPACE_NOT_FOUND when `id` names no space.
+         */
+        NoteListResponse: {
+            /** Notes */
+            notes: components["schemas"]["NoteResponse"][];
+        };
+        /**
          * NoteResponse
-         * @description Placeholder for a note (US-014) until notes are a real entity: just its id.
+         * @description A note as a space member sees it (US-006): what GET /notes/{id} returns, and
+         *     what each entry of GET /spaces/{id}/notes' list is. Refused with NOTE_NOT_FOUND
+         *     when `id` names no note, and with NOT_SPACE_MEMBER when the caller does not
+         *     belong to the space the note is in (AC-012); a member sees the note according to
+         *     their role in the space (AC-013).
          */
         NoteResponse: {
             /** Id */
             id: string;
+            /** Spaceid */
+            spaceId: string;
+            /** Title */
+            title: string;
+            /** Content */
+            content: string;
+            /** Folder */
+            folder?: string | null;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
         };
         /**
          * RemoveMemberResponse
@@ -495,7 +544,7 @@ export interface components {
          */
         SpaceListResponse: {
             /** Spaces */
-            spaces: components["schemas"]["app__schemas__SpaceResponse"][];
+            spaces: components["schemas"]["SpaceResponse"][];
         };
         /**
          * SpaceMemberResponse
@@ -515,6 +564,21 @@ export interface components {
              * Role
              * @default member
              */
+            role: string;
+        };
+        /**
+         * SpaceResponse
+         * @description A space as its caller sees it (US-004): what POST /spaces returns once the
+         *     space is created, and what each entry of GET /spaces' list is. `role` is the
+         *     caller's own membership role in this space, "owner" for the one who created it
+         *     (AC-008).
+         */
+        SpaceResponse: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Role */
             role: string;
         };
         /**
@@ -549,32 +613,6 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
-        };
-        /**
-         * SpaceResponse
-         * @description Placeholder for a space (US-014) until spaces are a real entity: just the
-         *     identity and name the caller gave it.
-         */
-        app__routers__stubs__SpaceResponse: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-        };
-        /**
-         * SpaceResponse
-         * @description A space as its caller sees it (US-004): what POST /spaces returns once the
-         *     space is created, and what each entry of GET /spaces' list is. `role` is the
-         *     caller's own membership role in this space, "owner" for the one who created it
-         *     (AC-008).
-         */
-        app__schemas__SpaceResponse: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /** Role */
-            role: string;
         };
     };
     responses: never;
@@ -903,7 +941,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__schemas__SpaceResponse"];
+                    "application/json": components["schemas"]["SpaceResponse"];
                 };
             };
             /** @description Provide a name for the space. */
@@ -1091,11 +1129,80 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__routers__stubs__SpaceResponse"];
+                    "application/json": components["schemas"]["SpaceResponse"];
                 };
             };
             /** @description Sign in first. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You are not a member of this space. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Space not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_space_notes_spaces__id__notes_get: {
+        parameters: {
+            query?: {
+                folder?: string | null;
+                tag?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteListResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You are not a member of this space. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Space not found. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1134,6 +1241,20 @@ export interface operations {
             };
             /** @description Sign in first. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You are not a member of this space. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Note not found. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

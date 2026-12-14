@@ -20,12 +20,14 @@ from app.errors import (
     INVALID_ROLE,
     MEMBERSHIP_NOT_FOUND,
     NAME_REQUIRED,
+    NOT_SPACE_MEMBER,
     NOT_SPACE_OWNER,
+    NOTE_NOT_FOUND,
     SPACE_NOT_FOUND,
     SSO_SIGN_IN_FAILED,
     USER_NOT_FOUND,
 )
-from app.models import Space, SpaceMembership, User, UserSession
+from app.models import Note, Space, SpaceMembership, User, UserSession
 
 # The role a space's creator holds in it (US-004, AC-008).
 SPACE_OWNER_MEMBERSHIP_ROLE = "owner"
@@ -260,3 +262,62 @@ def remove_member(session: Session, owner: User, space_id: str, member_user_id: 
         raise HTTPException(*MEMBERSHIP_NOT_FOUND)
     session.delete(membership)
     session.flush()
+
+
+def _require_space_member(session: Session, space_id: str, user: User) -> SpaceMembership:
+    """Refuse access to a space's content to anyone who is not one of its members
+    (US-006, AC-012, NFR-001)."""
+    membership = _get_membership(session, space_id, user.id)
+    if membership is None:
+        raise HTTPException(*NOT_SPACE_MEMBER)
+    return membership
+
+
+def get_space_for_member(session: Session, user: User, space_id: str) -> tuple[Space, str]:
+    """A space and the caller's own membership role in it (US-006, AC-012, AC-013).
+
+    Raises SPACE_NOT_FOUND when `space_id` names no space, and NOT_SPACE_MEMBER when
+    `user` does not belong to it: refused before anything about the space is shown
+    (NFR-001).
+    """
+    space = _get_space_or_404(session, space_id)
+    membership = _require_space_member(session, space_id, user)
+    return space, membership.role
+
+
+def list_space_notes(
+    session: Session,
+    user: User,
+    space_id: str,
+    folder: str | None = None,
+    tag: str | None = None,
+) -> list[Note]:
+    """The notes of `space_id`, optionally narrowed to one `folder` or `tag`
+    (US-006, AC-013).
+
+    Raises SPACE_NOT_FOUND when `space_id` names no space, and NOT_SPACE_MEMBER when
+    `user` does not belong to it (AC-012): a non-member never sees any of its notes.
+    """
+    _get_space_or_404(session, space_id)
+    _require_space_member(session, space_id, user)
+    stmt = select(Note).where(Note.space_id == space_id)
+    if folder:
+        stmt = stmt.where(Note.folder == folder)
+    notes = list(session.scalars(stmt).all())
+    if tag:
+        notes = [note for note in notes if tag in (note.tags or [])]
+    return notes
+
+
+def get_note_for_member(session: Session, user: User, note_id: str) -> Note:
+    """A note by id, once its space's membership refuses it to anyone who does not
+    belong there (US-006, AC-012, AC-013, NFR-001).
+
+    Raises NOTE_NOT_FOUND when `note_id` names no note, and NOT_SPACE_MEMBER when
+    `user` does not belong to the space it is in.
+    """
+    note = session.get(Note, note_id)
+    if note is None:
+        raise HTTPException(*NOTE_NOT_FOUND)
+    _require_space_member(session, note.space_id, user)
+    return note

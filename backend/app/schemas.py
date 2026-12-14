@@ -141,3 +141,27 @@ class RemoveMemberResponse(ApiModel):
     space_id: str
     user_id: str
     removed: bool = True
+
+
+class NoteResponse(ApiModel):
+    """A note as a space member sees it (US-006): what GET /notes/{id} returns, and
+    what each entry of GET /spaces/{id}/notes' list is. Refused with NOTE_NOT_FOUND
+    when `id` names no note, and with NOT_SPACE_MEMBER when the caller does not
+    belong to the space the note is in (AC-012); a member sees the note according to
+    their role in the space (AC-013)."""
+
+    id: str
+    space_id: str
+    title: str
+    content: str
+    folder: str | None = None
+    tags: list[str] = []
+
+
+class NoteListResponse(ApiModel):
+    """What GET /spaces/{id}/notes returns: the notes of that space the caller
+    belongs to (US-006, AC-013), optionally narrowed to one `folder` or `tag`.
+    Refused with NOT_SPACE_MEMBER when the caller is not a member of the space
+    (AC-012), and with SPACE_NOT_FOUND when `id` names no space."""
+
+    notes: list[NoteResponse]

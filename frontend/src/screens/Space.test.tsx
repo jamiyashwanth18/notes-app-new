@@ -7,10 +7,12 @@ vi.mock("@/lib/navigate", () => ({
   useNavigate: () => navigateMock,
 }));
 
+const getMock = vi.fn();
 const postMock = vi.fn();
 const deleteMock = vi.fn();
 vi.mock("@/api/client", () => ({
   api: {
+    GET: (...args: unknown[]) => getMock(...args),
     POST: (...args: unknown[]) => postMock(...args),
     DELETE: (...args: unknown[]) => deleteMock(...args),
   },
@@ -18,9 +20,38 @@ vi.mock("@/api/client", () => ({
 
 import Screen from "./Space";
 
+// Default: the caller owns "spc-grid" (the space opened on mount) and it has no
+// notes yet, matching the member-management tests below which do not care about
+// the notes list.
+function mockGranted(overrides: { role?: string; notes?: unknown[] } = {}) {
+  getMock.mockImplementation((path: string) => {
+    if (path === "/spaces/{id}") {
+      return Promise.resolve({
+        data: { id: "spc-grid", name: "Grid Operations", role: overrides.role ?? "owner" },
+        error: undefined,
+        response: { status: 200 },
+      });
+    }
+    if (path === "/spaces/{id}/notes") {
+      return Promise.resolve({
+        data: { notes: overrides.notes ?? [] },
+        error: undefined,
+        response: { status: 200 },
+      });
+    }
+    return Promise.resolve({
+      data: undefined,
+      error: { detail: "unexpected" },
+      response: { status: 500 },
+    });
+  });
+}
+
 async function openMembersTab() {
+  mockGranted();
   const user = userEvent.setup();
   render(<Screen />);
+  await screen.findByText("your role owner", { exact: false });
   await user.click(screen.getByRole("button", { name: "Members" }));
   return user;
 }
@@ -28,6 +59,7 @@ async function openMembersTab() {
 describe("Space screen member management", () => {
   beforeEach(() => {
     navigateMock.mockReset();
+    getMock.mockReset();
     postMock.mockReset();
     deleteMock.mockReset();
   });
@@ -121,5 +153,110 @@ describe("Space screen member management", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Only this space's owner can remove members.");
     expect(screen.getByText("tomas.brauer@northgrid.co")).toBeInTheDocument();
+  });
+});
+
+describe("Space screen access handling", () => {
+  beforeEach(() => {
+    navigateMock.mockReset();
+    getMock.mockReset();
+    postMock.mockReset();
+    deleteMock.mockReset();
+  });
+
+  it("[AC-012] shows a loading state while access is being checked", () => {
+    getMock.mockImplementation(() => new Promise(() => {}));
+    render(<Screen />);
+
+    expect(screen.getByText("Checking your access to this space…")).toBeInTheDocument();
+  });
+
+  it("[AC-012] a non-member attempting to open the space is refused and sees no content", async () => {
+    getMock.mockImplementation((path: string) => {
+      if (path === "/spaces/{id}") {
+        return Promise.resolve({
+          data: undefined,
+          error: { detail: "forbidden" },
+          response: { status: 403 },
+        });
+      }
+      return Promise.resolve({
+        data: undefined,
+        error: { detail: "unused" },
+        response: { status: 500 },
+      });
+    });
+
+    render(<Screen />);
+
+    expect(await screen.findByText("This space is not open to you")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "You are not a member of this space, so its folders, notes and attachments are not shown to you. Ask its owner to add you as a member.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Write a note" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Who can open", { exact: false })).not.toBeInTheDocument();
+    // notes are never fetched for a space the caller cannot open
+    expect(getMock).not.toHaveBeenCalledWith("/spaces/{id}/notes", expect.anything());
+  });
+
+  it("[AC-012] a space that does not exist is refused with a not-found message", async () => {
+    getMock.mockImplementation((path: string) => {
+      if (path === "/spaces/{id}") {
+        return Promise.resolve({
+          data: undefined,
+          error: { detail: "not found" },
+          response: { status: 404 },
+        });
+      }
+      return Promise.resolve({
+        data: undefined,
+        error: { detail: "unused" },
+        response: { status: 500 },
+      });
+    });
+
+    render(<Screen />);
+
+    expect(await screen.findByText("This space is not open to you")).toBeInTheDocument();
+    expect(
+      screen.getByText("This space does not exist. Ask its owner to add you as a member."),
+    ).toBeInTheDocument();
+  });
+
+  it("[AC-013] a member reads the notes of a space they belong to", async () => {
+    mockGranted({
+      role: "member",
+      notes: [
+        {
+          id: "n-1",
+          spaceId: "spc-grid",
+          title: "Winter peak load runbook",
+          content: "Load-shedding order and the thresholds we hold.",
+          folder: "Runbooks",
+          tags: ["winter-peak"],
+        },
+      ],
+    });
+
+    render(<Screen />);
+
+    expect(await screen.findByText("Winter peak load runbook")).toBeInTheDocument();
+    expect(screen.getByText("Load-shedding order and the thresholds we hold.")).toBeInTheDocument();
+    // a plain member can still write a note in a space they belong to
+    expect(screen.getByRole("button", { name: /Write a note/ })).toBeInTheDocument();
+  });
+
+  it("[AC-013] a member's role decides whether they can add members to the space", async () => {
+    mockGranted({ role: "member" });
+
+    const user = userEvent.setup();
+    render(<Screen />);
+    await screen.findByText("your role member", { exact: false });
+    await user.click(screen.getByRole("button", { name: "Members" }));
+
+    expect(screen.getByText("You can read, not invite")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/User ID/)).not.toBeInTheDocument();
   });
 });

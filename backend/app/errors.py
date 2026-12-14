@@ -78,3 +78,17 @@ MEMBERSHIP_NOT_FOUND = (
     status.HTTP_404_NOT_FOUND,
     "This user is not a member of the space.",
 )
+
+# GET /spaces/{id}, GET /spaces/{id}/notes, GET /notes/{id} (US-006, AC-012): the
+# caller is signed in but is not a member of the space the space or note belongs to.
+# No space details, note list or note content is returned.
+NOT_SPACE_MEMBER = (
+    status.HTTP_403_FORBIDDEN,
+    "You are not a member of this space.",
+)
+
+# GET /notes/{id} (US-006): id does not name a note that exists.
+NOTE_NOT_FOUND = (
+    status.HTTP_404_NOT_FOUND,
+    "Note not found.",
+)
