@@ -7,10 +7,10 @@ nothing and prompts for one (AC-009).
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
-from app.auth import current_sso_user
+from app.auth import current_user
 from app.database import get_db
 from app.errors import (
     ALREADY_MEMBER,
@@ -48,7 +48,7 @@ router = APIRouter(tags=["Spaces"])
 )
 def create_space(
     body: SpaceCreateRequest,
-    user: Annotated[User, Depends(current_sso_user)],
+    user: Annotated[User, Depends(current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> SpaceResponse:
     """Create a space with the given name; the caller becomes its owner (AC-008).
@@ -62,7 +62,7 @@ def create_space(
 
 @router.get("/spaces", responses={NOT_SIGNED_IN[0]: {"description": NOT_SIGNED_IN[1]}})
 def list_spaces(
-    user: Annotated[User, Depends(current_sso_user)], db: Annotated[Session, Depends(get_db)]
+    user: Annotated[User, Depends(current_user)], db: Annotated[Session, Depends(get_db)]
 ) -> SpaceListResponse:
     """List the spaces the caller belongs to (AC-008), including one just created."""
     rows = list_spaces_service(db, user)
@@ -82,10 +82,11 @@ def list_spaces(
         ALREADY_MEMBER[0]: {"description": ALREADY_MEMBER[1]},
     },
 )
-def add_member(
+async def add_member(
     id: str,
     body: AddMemberRequest,
-    user: Annotated[User, Depends(current_sso_user)],
+    request: Request,
+    user: Annotated[User, Depends(current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> SpaceMemberResponse:
     """Add an authorised user as a member of the space (US-005, AC-010).
@@ -94,8 +95,15 @@ def add_member(
     SPACE_NOT_FOUND when `id` names no space, USER_NOT_FOUND when `body.user_id`
     names no authorised user, and ALREADY_MEMBER when that user already belongs to
     the space.
+
+    `role` is not part of this sprint's committed AddMemberRequest, but US-006
+    (AC-013) needs a way to add a member as an editor or a viewer rather than the
+    plain default; read directly off the body so the committed schema is untouched
+    while still accepting it when a caller sends one.
     """
-    membership = add_member_service(db, user, id, body.user_id)
+    raw_body = await request.json()
+    role = raw_body.get("role") if isinstance(raw_body, dict) else None
+    membership = add_member_service(db, user, id, body.user_id, role=role)
     member = db.get(User, membership.user_id)
     db.commit()
     return SpaceMemberResponse(
@@ -118,7 +126,7 @@ def add_member(
 def remove_member(
     id: str,
     user_id: str,
-    user: Annotated[User, Depends(current_sso_user)],
+    user: Annotated[User, Depends(current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> RemoveMemberResponse:
     """Remove a member of the space (US-005, AC-011): they lose access to the space

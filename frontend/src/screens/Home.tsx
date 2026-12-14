@@ -266,6 +266,10 @@ export default function Screen() {
     badge: s.role,
   }));
 
+  // The filter only ever needs to offer spaces that actually have recent notes to filter
+  // among -- a space with none yet (just created, say) has nothing to filter to.
+  const noteSpaceNames = Array.from(new Set(notes.map((n) => n.space)));
+
   const visibleNotes = notes.filter((n) => spaceFilter === "all" || n.space === spaceFilter);
   const noteItems = visibleNotes.map((n) => ({
     id: n.id,
@@ -588,9 +592,8 @@ export default function Screen() {
                     style={{ border: "3px solid " + ink, backgroundColor: brand.accentColor }}
                   >
                     <CheckCircle size={16} aria-hidden="true" />
-                    <span>
-                      <strong>{created.name}</strong> created. You are its owner, so you decide who
-                      joins.
+                    <span className="font-semibold">
+                      {created.name + " created. You are its owner, so you decide who joins."}
                     </span>
                   </p>
                 )}
@@ -636,7 +639,7 @@ export default function Screen() {
                     value={spaceFilter}
                     onChange={(e) => setSpaceFilter(e.target.value)}
                     options={[{ value: "all", label: "All my spaces" }].concat(
-                      spaces.map((s) => ({ value: s.name, label: s.name })),
+                      noteSpaceNames.map((name) => ({ value: name, label: name })),
                     )}
                   />
                 </div>

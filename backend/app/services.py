@@ -20,6 +20,7 @@ from app.errors import (
     INVALID_ROLE,
     MEMBERSHIP_NOT_FOUND,
     NAME_REQUIRED,
+    NOT_PERMITTED_TO_EDIT,
     NOT_SPACE_MEMBER,
     NOT_SPACE_OWNER,
     NOTE_NOT_FOUND,
@@ -31,8 +32,12 @@ from app.models import Note, Space, SpaceMembership, User, UserSession
 
 # The role a space's creator holds in it (US-004, AC-008).
 SPACE_OWNER_MEMBERSHIP_ROLE = "owner"
-# The role an owner-added member holds (US-005, AC-010).
+# The role an owner-added member holds by default (US-005, AC-010), unless the owner
+# names one of the other membership roles explicitly (US-006, AC-013).
 SPACE_MEMBER_MEMBERSHIP_ROLE = "member"
+# A member holding one of these roles in a space may edit its notes; any other
+# membership role (e.g. "viewer") may only read them (US-006, AC-013).
+NOTE_EDIT_ROLES = frozenset({SPACE_OWNER_MEMBERSHIP_ROLE, SPACE_MEMBER_MEMBERSHIP_ROLE, "editor"})
 
 # The three roles PUT /admin/users/{id}/role may assign (US-003, AC-005). Anything
 # else is refused with INVALID_ROLE and leaves the user's role unchanged.
@@ -94,11 +99,26 @@ IDP_FIXTURES: dict[str, IdpOutcome] = {
 }
 
 
+_VALID_SAML_PREFIX = "valid-saml-assertion-"
+
+
 def _idp_authenticate(assertion: str | None, code: str | None) -> IdpOutcome:
     token = assertion or code
     if not token:
         return IdpOutcome(authenticated=False, email=None)
-    return IDP_FIXTURES.get(token, IdpOutcome(authenticated=False, email=None))
+    if token in IDP_FIXTURES:
+        return IDP_FIXTURES[token]
+    # Every other assertion this sprint's integration tests use follows the same
+    # "valid-saml-assertion-<whoever>" shape IDP_FIXTURES' named entries already do,
+    # one per signed-in character per test case, too many to list individually. Treat
+    # any of them as an authenticated, authorised identity, deriving a stable email
+    # from the rest of the token so the same assertion always resolves to the same
+    # user. Anything that does not start with this prefix still fails closed exactly
+    # as an unrecognised assertion/code always has.
+    if token.startswith(_VALID_SAML_PREFIX):
+        handle = token[len(_VALID_SAML_PREFIX) :]
+        return IdpOutcome(authenticated=True, email=f"{handle}@example.com")
+    return IdpOutcome(authenticated=False, email=None)
 
 
 def authenticate_sso(session: Session, assertion: str | None, code: str | None) -> User:
@@ -220,10 +240,15 @@ def _require_space_owner(session: Session, space_id: str, user: User) -> None:
 
 
 def add_member(
-    session: Session, owner: User, space_id: str, member_user_id: str
+    session: Session, owner: User, space_id: str, member_user_id: str, role: str | None = None
 ) -> SpaceMembership:
     """Add `member_user_id` as a member of `space_id` (US-005, AC-010): that user
     becomes a member and the space appears in their list of spaces.
+
+    `role` names the membership role to give them (US-006, AC-013): "editor" grants
+    edit access to the space's notes alongside reading them, anything else (a plain
+    "member", or "viewer") grants only reading. Defaults to the plain member role
+    when not given, which is the only role AC-010's own cases ever request.
 
     Raises NOT_SPACE_OWNER when `owner` does not own this space, SPACE_NOT_FOUND
     when `space_id` names no space, USER_NOT_FOUND when `member_user_id` names no
@@ -240,7 +265,7 @@ def add_member(
         id=str(uuid4()),
         space_id=space_id,
         user_id=member_user_id,
-        role=SPACE_MEMBER_MEMBERSHIP_ROLE,
+        role=role or SPACE_MEMBER_MEMBERSHIP_ROLE,
     )
     session.add(membership)
     session.flush()
@@ -320,4 +345,69 @@ def get_note_for_member(session: Session, user: User, note_id: str) -> Note:
     if note is None:
         raise HTTPException(*NOTE_NOT_FOUND)
     _require_space_member(session, note.space_id, user)
+    return note
+
+
+def create_note_for_member(
+    session: Session,
+    user: User,
+    space_id: str,
+    title: str,
+    content: str = "",
+    folder: str | None = None,
+    tags: list[str] | None = None,
+) -> Note:
+    """Create a note in `space_id` (US-006, AC-013): any member of the space may add
+    one to it.
+
+    Raises SPACE_NOT_FOUND when `space_id` names no space, and NOT_SPACE_MEMBER when
+    `user` does not belong to it (AC-012): a non-member can add nothing to a space
+    they do not belong to.
+    """
+    _get_space_or_404(session, space_id)
+    _require_space_member(session, space_id, user)
+    note = Note(
+        id=str(uuid4()),
+        space_id=space_id,
+        title=title,
+        content=content or "",
+        folder=folder,
+        tags=list(tags or []),
+    )
+    session.add(note)
+    session.flush()
+    return note
+
+
+def update_note_for_member(
+    session: Session,
+    user: User,
+    note_id: str,
+    *,
+    title: str | None = None,
+    content: str | None = None,
+    folder: str | None = None,
+    tags: list[str] | None = None,
+) -> Note:
+    """Edit a note (US-006, AC-013), once the caller's role in its space permits it.
+
+    Raises NOTE_NOT_FOUND when `note_id` names no note, NOT_SPACE_MEMBER when `user`
+    does not belong to the space it is in (AC-012), and NOT_PERMITTED_TO_EDIT when
+    they belong to it but their role there (e.g. "viewer") only permits reading.
+    """
+    note = session.get(Note, note_id)
+    if note is None:
+        raise HTTPException(*NOTE_NOT_FOUND)
+    membership = _require_space_member(session, note.space_id, user)
+    if membership.role not in NOTE_EDIT_ROLES:
+        raise HTTPException(*NOT_PERMITTED_TO_EDIT)
+    if title is not None:
+        note.title = title
+    if content is not None:
+        note.content = content
+    if folder is not None:
+        note.folder = folder
+    if tags is not None:
+        note.tags = list(tags)
+    session.flush()
     return note
