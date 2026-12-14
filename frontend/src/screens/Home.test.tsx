@@ -86,4 +86,55 @@ describe("Home screen", () => {
     expect(navigateMock).not.toHaveBeenCalled();
     expect(clearSessionTokenMock).not.toHaveBeenCalled();
   });
+
+  it("[AC-008] creating a space with a name calls the API, makes the caller its owner and lists it", async () => {
+    getMock.mockImplementation(async (path: string) => {
+      if (path === "/spaces") {
+        return { data: { spaces: [] }, error: undefined, response: { status: 200 } };
+      }
+      return {
+        data: { id: "u-1", email: "johanna.reuter@nordgrid.example", role: "member" },
+        error: undefined,
+        response: { status: 200 },
+      };
+    });
+    postMock.mockImplementation(async (path: string, options: { body: { name: string } }) => {
+      if (path === "/spaces") {
+        return {
+          data: { id: "space-u-1", name: options.body.name, role: "owner" },
+          error: undefined,
+          response: { status: 201 },
+        };
+      }
+      return { data: {}, error: undefined, response: { status: 200 } };
+    });
+
+    const user = userEvent.setup();
+    render(<Screen />);
+
+    await user.click(screen.getByRole("button", { name: /new space/i }));
+    await user.type(screen.getByLabelText(/space name/i), "Lindholmen upgrade programme");
+    await user.click(screen.getByRole("button", { name: /create space/i }));
+
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith("/spaces", {
+        body: { name: "Lindholmen upgrade programme" },
+      }),
+    );
+    expect(
+      await screen.findByText(/Lindholmen upgrade programme.*created\. You are its owner/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Lindholmen upgrade programme")).toBeInTheDocument();
+  });
+
+  it("[AC-009] submitting the create-space form with no name does not create a space and prompts for one", async () => {
+    const user = userEvent.setup();
+    render(<Screen />);
+
+    await user.click(screen.getByRole("button", { name: /new space/i }));
+    await user.click(screen.getByRole("button", { name: /create space/i }));
+
+    expect(await screen.findByText(/enter space name/i)).toBeInTheDocument();
+    expect(postMock).not.toHaveBeenCalledWith("/spaces", expect.anything());
+  });
 });

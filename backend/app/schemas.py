@@ -86,3 +86,28 @@ class DeactivateUserResponse(ApiModel):
     id: str
     email: str
     active: bool = False
+
+
+class SpaceCreateRequest(ApiModel):
+    """What POST /spaces takes: the name of the space to create (US-004, AC-008). A
+    blank name is refused with NAME_REQUIRED and no space is created (AC-009)."""
+
+    name: str
+
+
+class SpaceResponse(ApiModel):
+    """A space as its caller sees it (US-004): what POST /spaces returns once the
+    space is created, and what each entry of GET /spaces' list is. `role` is the
+    caller's own membership role in this space, "owner" for the one who created it
+    (AC-008)."""
+
+    id: str
+    name: str
+    role: str
+
+
+class SpaceListResponse(ApiModel):
+    """What GET /spaces returns: every space the caller belongs to (US-004, AC-008),
+    including one they have just created."""
+
+    spaces: list[SpaceResponse]

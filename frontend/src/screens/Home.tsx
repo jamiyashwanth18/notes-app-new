@@ -129,8 +129,38 @@ export default function Screen() {
   const [spaceFilter, setSpaceFilter] = React.useState("all");
   const [creating, setCreating] = React.useState(false);
   const [created, setCreated] = React.useState(null);
+  const [createError, setCreateError] = React.useState("");
   const [confirmOut, setConfirmOut] = React.useState(false);
   const cancelRef = React.useRef(null);
+
+  // AC-008: the list of spaces the caller belongs to comes from the API, not the sample
+  // data above -- the sample data only backs the "preview state" demo buttons in the
+  // footer. A space just created through the form is appended locally (see addSpace)
+  // rather than waiting on a second round trip.
+  React.useEffect(() => {
+    let cancelled = false;
+    async function loadSpaces() {
+      const { data, error } = await api.GET("/spaces");
+      if (cancelled) return;
+      if (!error && data) {
+        setSpaces(
+          (data.spaces ?? []).map((s) => ({
+            id: s.id,
+            name: s.name,
+            role: s.role === "owner" ? "Owner" : "Member",
+            notes: 0,
+            members: 1,
+            updated: "",
+          })),
+        );
+      }
+    }
+    void loadSpaces();
+    return () => {
+      cancelled = true;
+    };
+    // Runs once, on mount.
+  }, []);
 
   React.useEffect(() => {
     if (!confirmOut) return;
@@ -203,13 +233,23 @@ export default function Screen() {
     setPageState(key);
   };
 
-  const addSpace = (values) => {
+  // AC-008/AC-009: DataForm validates the name is present before this ever runs, so a
+  // blank submission never reaches the API and nothing is created. A named submission
+  // creates the space through the API; the caller becomes its owner and it is added to
+  // the top of the list.
+  const addSpace = async (values) => {
     const name = String(values.name || "").trim();
     if (!name) return;
+    setCreateError("");
+    const { data, error } = await api.POST("/spaces", { body: { name } });
+    if (error || !data) {
+      setCreateError("Could not create the space. Try again.");
+      return;
+    }
     const space = {
-      id: "sp-" + (210 + spaces.length),
-      name,
-      role: "Owner",
+      id: data.id,
+      name: data.name,
+      role: data.role === "owner" ? "Owner" : "Member",
       notes: 0,
       members: 1,
       updated: "Just now",
@@ -501,6 +541,16 @@ export default function Screen() {
                   Name the space after the team or the work. You become its owner and choose who
                   joins.
                 </p>
+                {createError && (
+                  <p
+                    className="mt-4 flex items-center gap-2 p-3 text-sm"
+                    style={{ border: "3px solid " + ink }}
+                    role="alert"
+                  >
+                    <AlertCircle size={16} aria-hidden="true" />
+                    {createError}
+                  </p>
+                )}
                 <div className="mt-5 max-w-md">
                   <DataForm
                     fields={[
@@ -512,7 +562,6 @@ export default function Screen() {
                       },
                     ]}
                     submitLabel="Create space"
-                    successMessage="Space created. You are its owner."
                     onSubmit={addSpace}
                   />
                 </div>

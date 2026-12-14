@@ -339,6 +339,219 @@
         }
       }
     },
+    "/spaces": {
+      "get": {
+        "tags": [
+          "Spaces"
+        ],
+        "summary": "List Spaces",
+        "description": "List the spaces the caller belongs to (AC-008), including one just created.",
+        "operationId": "list_spaces_spaces_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Spaces"
+        ],
+        "summary": "Create Space",
+        "description": "Create a space with the given name; the caller becomes its owner (AC-008).\n\nFails with NAME_REQUIRED when `body.name` is blank, creating no space (AC-009).",
+        "operationId": "create_space_spaces_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__schemas__SpaceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "400": {
+            "description": "Provide a name for the space."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/home": {
+      "get": {
+        "tags": [
+          "Stubs"
+        ],
+        "summary": "Home",
+        "description": "Home view scoped to the caller's spaces and recently viewed notes (US-014).\n\nNot yet implemented beyond the empty placeholder every signed-in caller sees for\nnow; refused the same way any other protected route is when the session does not\nresolve (US-002, US-003).",
+        "operationId": "home_home_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/spaces/{id}": {
+      "get": {
+        "tags": [
+          "Stubs"
+        ],
+        "summary": "Get Space",
+        "description": "Read a space (US-014). Not yet implemented beyond the placeholder; refused\nwhen the session does not resolve (US-002, US-003), which is the only behaviour\nthis sprint's tests need from it.",
+        "operationId": "get_space_spaces__id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__routers__stubs__SpaceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notes/{id}": {
+      "get": {
+        "tags": [
+          "Stubs"
+        ],
+        "summary": "Get Note",
+        "description": "Read a note (US-014). Not yet implemented beyond the placeholder; refused\nwhen the session does not resolve (US-002, US-003), which is the only behaviour\nthis sprint's tests need from it.",
+        "operationId": "get_note_notes__id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -451,6 +664,29 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HomeResponse": {
+        "properties": {
+          "spaces": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Spaces",
+            "default": []
+          },
+          "recentNotes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recentnotes",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "HomeResponse",
+        "description": "Placeholder for GET /home (US-014) until spaces and recently viewed notes\nexist to scope it to: an empty home view for the signed-in caller."
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -494,6 +730,20 @@
         "title": "LogoutResponse",
         "description": "What POST /auth/logout returns once the current session has been revoked\nserver-side (US-002, AC-003): the caller's bearer token no longer resolves to a\nlive session, so any further protected request with it is rejected."
       },
+      "NoteResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "NoteResponse",
+        "description": "Placeholder for a note (US-014) until notes are a real entity: just its id."
+      },
       "RoleAssignmentRequest": {
         "properties": {
           "role": {
@@ -507,6 +757,37 @@
         ],
         "title": "RoleAssignmentRequest",
         "description": "What PUT /admin/users/{id}/role takes: the role an administrator assigns a user\n(US-003, AC-005). Must be one of \"admin\", \"space_owner\" or \"member\"; anything else\nis refused with INVALID_ROLE (AC-005) and leaves the user's role unchanged."
+      },
+      "SpaceCreateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SpaceCreateRequest",
+        "description": "What POST /spaces takes: the name of the space to create (US-004, AC-008). A\nblank name is refused with NAME_REQUIRED and no space is created (AC-009)."
+      },
+      "SpaceListResponse": {
+        "properties": {
+          "spaces": {
+            "items": {
+              "$ref": "#/components/schemas/app__schemas__SpaceResponse"
+            },
+            "type": "array",
+            "title": "Spaces"
+          }
+        },
+        "type": "object",
+        "required": [
+          "spaces"
+        ],
+        "title": "SpaceListResponse",
+        "description": "What GET /spaces returns: every space the caller belongs to (US-004, AC-008),\nincluding one they have just created."
       },
       "SsoCallbackResponse": {
         "properties": {
@@ -578,6 +859,49 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "app__routers__stubs__SpaceResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "SpaceResponse",
+        "description": "Placeholder for a space (US-014) until spaces are a real entity: just the\nidentity and name the caller gave it."
+      },
+      "app__schemas__SpaceResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role"
+        ],
+        "title": "SpaceResponse",
+        "description": "A space as its caller sees it (US-004): what POST /spaces returns once the\nspace is created, and what each entry of GET /spaces' list is. `role` is the\ncaller's own membership role in this space, \"owner\" for the one who created it\n(AC-008)."
       }
     },
     "securitySchemes": {

@@ -42,3 +42,10 @@ USER_NOT_FOUND = (
     status.HTTP_404_NOT_FOUND,
     "User not found.",
 )
+
+# POST /spaces (US-004, AC-009): submitted with no name, or a blank one. The space is
+# not created and the caller is prompted to provide a name.
+NAME_REQUIRED = (
+    status.HTTP_400_BAD_REQUEST,
+    "Provide a name for the space.",
+)

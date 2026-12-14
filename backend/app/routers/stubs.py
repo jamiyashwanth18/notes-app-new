@@ -30,10 +30,6 @@ class HomeResponse(ApiModel):
     recent_notes: list[str] = []
 
 
-class SpaceCreateRequest(ApiModel):
-    name: str
-
-
 class SpaceResponse(ApiModel):
     """Placeholder for a space (US-014) until spaces are a real entity: just the
     identity and name the caller gave it."""
@@ -57,15 +53,6 @@ def home(user: Annotated[User, Depends(current_sso_user)]) -> HomeResponse:
     resolve (US-002, US-003).
     """
     return HomeResponse()
-
-
-@router.post("/spaces", responses={NOT_SIGNED_IN[0]: {"description": NOT_SIGNED_IN[1]}})
-def create_space(
-    body: SpaceCreateRequest, user: Annotated[User, Depends(current_sso_user)]
-) -> SpaceResponse:
-    """Create a space (US-014). Not yet implemented beyond echoing the caller's
-    chosen name back with a generated id; refused when the session does not resolve."""
-    return SpaceResponse(id=f"space-{user.id}", name=body.name)
 
 
 @router.get("/spaces/{id}", responses={NOT_SIGNED_IN[0]: {"description": NOT_SIGNED_IN[1]}})

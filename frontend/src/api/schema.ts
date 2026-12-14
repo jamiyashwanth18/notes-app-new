@@ -173,6 +173,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Spaces
+         * @description List the spaces the caller belongs to (AC-008), including one just created.
+         */
+        get: operations["list_spaces_spaces_get"];
+        put?: never;
+        /**
+         * Create Space
+         * @description Create a space with the given name; the caller becomes its owner (AC-008).
+         *
+         *     Fails with NAME_REQUIRED when `body.name` is blank, creating no space (AC-009).
+         */
+        post: operations["create_space_spaces_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Home
+         * @description Home view scoped to the caller's spaces and recently viewed notes (US-014).
+         *
+         *     Not yet implemented beyond the empty placeholder every signed-in caller sees for
+         *     now; refused the same way any other protected route is when the session does not
+         *     resolve (US-002, US-003).
+         */
+        get: operations["home_home_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Space
+         * @description Read a space (US-014). Not yet implemented beyond the placeholder; refused
+         *     when the session does not resolve (US-002, US-003), which is the only behaviour
+         *     this sprint's tests need from it.
+         */
+        get: operations["get_space_spaces__id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Note
+         * @description Read a note (US-014). Not yet implemented beyond the placeholder; refused
+         *     when the session does not resolve (US-002, US-003), which is the only behaviour
+         *     this sprint's tests need from it.
+         */
+        get: operations["get_note_notes__id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -248,6 +342,23 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * HomeResponse
+         * @description Placeholder for GET /home (US-014) until spaces and recently viewed notes
+         *     exist to scope it to: an empty home view for the signed-in caller.
+         */
+        HomeResponse: {
+            /**
+             * Spaces
+             * @default []
+             */
+            spaces: string[];
+            /**
+             * Recentnotes
+             * @default []
+             */
+            recentNotes: string[];
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Email */
@@ -274,6 +385,14 @@ export interface components {
             revoked: boolean;
         };
         /**
+         * NoteResponse
+         * @description Placeholder for a note (US-014) until notes are a real entity: just its id.
+         */
+        NoteResponse: {
+            /** Id */
+            id: string;
+        };
+        /**
          * RoleAssignmentRequest
          * @description What PUT /admin/users/{id}/role takes: the role an administrator assigns a user
          *     (US-003, AC-005). Must be one of "admin", "space_owner" or "member"; anything else
@@ -282,6 +401,24 @@ export interface components {
         RoleAssignmentRequest: {
             /** Role */
             role: string;
+        };
+        /**
+         * SpaceCreateRequest
+         * @description What POST /spaces takes: the name of the space to create (US-004, AC-008). A
+         *     blank name is refused with NAME_REQUIRED and no space is created (AC-009).
+         */
+        SpaceCreateRequest: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * SpaceListResponse
+         * @description What GET /spaces returns: every space the caller belongs to (US-004, AC-008),
+         *     including one they have just created.
+         */
+        SpaceListResponse: {
+            /** Spaces */
+            spaces: components["schemas"]["app__schemas__SpaceResponse"][];
         };
         /**
          * SsoCallbackResponse
@@ -315,6 +452,32 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * SpaceResponse
+         * @description Placeholder for a space (US-014) until spaces are a real entity: just the
+         *     identity and name the caller gave it.
+         */
+        app__routers__stubs__SpaceResponse: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * SpaceResponse
+         * @description A space as its caller sees it (US-004): what POST /spaces returns once the
+         *     space is created, and what each entry of GET /spaces' list is. `role` is the
+         *     caller's own membership role in this space, "owner" for the one who created it
+         *     (AC-008).
+         */
+        app__schemas__SpaceResponse: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Role */
+            role: string;
         };
     };
     responses: never;
@@ -581,6 +744,183 @@ export interface operations {
             };
             /** @description User not found. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_spaces_spaces_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceListResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_space_spaces_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app__schemas__SpaceResponse"];
+                };
+            };
+            /** @description Provide a name for the space. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    home_home_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_space_spaces__id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app__routers__stubs__SpaceResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_note_notes__id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

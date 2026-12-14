@@ -26,6 +26,29 @@ class User(Base):
     )
 
 
+class Space(Base):
+    """A team space (US-004): a named, shared place a team organises its notes in.
+    Created with a name (AC-008); its creator becomes its owner through a
+    SpaceMembership row made in the same action."""
+
+    __tablename__ = "spaces"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+
+
+class SpaceMembership(Base):
+    """Which users belong to which space, and their role in it (US-004). The space's
+    creator gets a row with role "owner" (AC-008)."""
+
+    __tablename__ = "space_memberships"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    space_id: Mapped[str] = mapped_column(String(36), ForeignKey("spaces.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    role: Mapped[str] = mapped_column(String(50), nullable=False)
+
+
 class UserSession(Base):
     """A server-side SSO session (US-001): created once the IdP's assertion/code is
     validated and the identity is an authorised member of staff. Its bearer token is

@@ -7,14 +7,18 @@ what the running deployment can actually reach.
 
 import os
 from dataclasses import dataclass
+from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.auth import ADMIN_ROLE, MEMBER_ROLE, SPACE_OWNER_ROLE, ensure_staff_user, find_user
-from app.errors import ADMIN_ONLY, INVALID_ROLE, SSO_SIGN_IN_FAILED, USER_NOT_FOUND
-from app.models import User, UserSession
+from app.errors import ADMIN_ONLY, INVALID_ROLE, NAME_REQUIRED, SSO_SIGN_IN_FAILED, USER_NOT_FOUND
+from app.models import Space, SpaceMembership, User, UserSession
+
+# The role a space's creator holds in it (US-004, AC-008).
+SPACE_OWNER_MEMBERSHIP_ROLE = "owner"
 
 # The three roles PUT /admin/users/{id}/role may assign (US-003, AC-005). Anything
 # else is refused with INVALID_ROLE and leaves the user's role unchanged.
@@ -145,3 +149,35 @@ def deactivate_account(session: Session, user_id: str) -> User:
     session.execute(delete(UserSession).where(UserSession.user_id == user_id))
     session.flush()
     return target
+
+
+def create_space(session: Session, user: User, name: str) -> Space:
+    """Create a space named `name` and make `user` its owner in the same action
+    (US-004, AC-008). Raises NAME_REQUIRED, creating no space, when `name` is blank
+    (AC-009)."""
+    if not name or not name.strip():
+        raise HTTPException(*NAME_REQUIRED)
+    space = Space(id=str(uuid4()), name=name.strip())
+    session.add(space)
+    session.flush()
+    session.add(
+        SpaceMembership(
+            id=str(uuid4()),
+            space_id=space.id,
+            user_id=user.id,
+            role=SPACE_OWNER_MEMBERSHIP_ROLE,
+        )
+    )
+    session.flush()
+    return space
+
+
+def list_spaces(session: Session, user: User) -> list[tuple[Space, str]]:
+    """Every space `user` belongs to, each paired with their membership role in it
+    (US-004, AC-008), including one they have just created."""
+    rows = session.execute(
+        select(Space, SpaceMembership.role)
+        .join(SpaceMembership, SpaceMembership.space_id == Space.id)
+        .where(SpaceMembership.user_id == user.id)
+    ).all()
+    return [(space, role) for space, role in rows]
