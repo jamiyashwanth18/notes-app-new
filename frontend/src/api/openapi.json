@@ -833,6 +833,61 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Notes"
+        ],
+        "summary": "Delete Note",
+        "description": "Delete a note after confirmation (US-009, AC-017): any member of its space may\nremove it, and it then no longer appears in the space's listings for any member.\nRefused with NOTE_NOT_FOUND when `id` names no note, and with NOT_SPACE_MEMBER\nwhen the caller does not belong to the space it is in.",
+        "operationId": "delete_note_notes__id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteDeleteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "Note not found."
+          },
+          "403": {
+            "description": "You are not a member of this space."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/home": {
@@ -1151,6 +1206,25 @@
         ],
         "title": "NoteCreateRequest",
         "description": "What POST /spaces/{id}/notes takes: a title and rich-text content for a new\nnote in that space (US-007, AC-014). `content` carries the note's formatting\n(headings, bold, lists, ...) as the editor serialises it, preserved exactly as\nsubmitted. A blank `title` is refused with TITLE_REQUIRED and no note is created\n(AC-014); a caller who is not a member of the space is refused with\nNOT_SPACE_MEMBER."
+      },
+      "NoteDeleteResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "NoteDeleteResponse",
+        "description": "What DELETE /notes/{id} returns once the note is removed (US-009, AC-017):\nconfirmation that it is gone. It no longer appears in GET /spaces/{id}/notes'\nlist for any member, and GET /notes/{id} for this id now returns NOTE_NOT_FOUND.\nRefused with NOTE_NOT_FOUND when `id` already names no note, and with\nNOT_SPACE_MEMBER when the caller does not belong to the space it is in."
       },
       "NoteListResponse": {
         "properties": {

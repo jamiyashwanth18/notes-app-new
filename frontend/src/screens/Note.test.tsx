@@ -9,10 +9,12 @@ vi.mock("@/lib/navigate", () => ({
 
 const getMock = vi.fn();
 const putMock = vi.fn();
+const deleteMock = vi.fn();
 vi.mock("@/api/client", () => ({
   api: {
     GET: (...args: unknown[]) => getMock(...args),
     PUT: (...args: unknown[]) => putMock(...args),
+    DELETE: (...args: unknown[]) => deleteMock(...args),
   },
 }));
 
@@ -23,6 +25,7 @@ describe("Note screen", () => {
     navigateMock.mockReset();
     getMock.mockReset();
     putMock.mockReset();
+    deleteMock.mockReset();
   });
 
   it("[AC-014] shows a loading state while the note is being fetched", () => {
@@ -210,5 +213,80 @@ describe("Note screen", () => {
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByText("Original content.")).toBeInTheDocument();
+  });
+
+  it("[AC-017] deleting a note, with confirmation, calls the delete endpoint and navigates back to the space listing", async () => {
+    getMock.mockResolvedValue({
+      data: {
+        id: "note-4471",
+        spaceId: "spc-grid",
+        title: "Substation 14 maintenance window, 12 January",
+        content: "Original content.",
+        folder: null,
+        tags: [],
+      },
+      error: undefined,
+      response: { status: 200 },
+    });
+    deleteMock.mockResolvedValue({
+      data: { id: "note-4471", deleted: true },
+      error: undefined,
+      response: { status: 200 },
+    });
+
+    const user = userEvent.setup();
+    render(<Screen />);
+
+    expect(
+      await screen.findByText("Substation 14 maintenance window, 12 January"),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByText("Delete this note?")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Delete note" }));
+
+    await waitFor(() => expect(deleteMock).toHaveBeenCalledTimes(1));
+    expect(deleteMock).toHaveBeenCalledWith(
+      "/notes/{id}",
+      expect.objectContaining({ params: { path: { id: "NOTE-4471" } } }),
+    );
+    expect(navigateMock).toHaveBeenCalledWith("space");
+  });
+
+  it("[AC-017] a refused deletion shows why and leaves the note in place", async () => {
+    getMock.mockResolvedValue({
+      data: {
+        id: "note-4471",
+        spaceId: "spc-grid",
+        title: "Substation 14 maintenance window, 12 January",
+        content: "Original content.",
+        folder: null,
+        tags: [],
+      },
+      error: undefined,
+      response: { status: 200 },
+    });
+    deleteMock.mockResolvedValue({
+      data: undefined,
+      error: { detail: "forbidden" },
+      response: { status: 403 },
+    });
+
+    const user = userEvent.setup();
+    render(<Screen />);
+
+    expect(
+      await screen.findByText("Substation 14 maintenance window, 12 January"),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(screen.getByRole("button", { name: "Delete note" }));
+
+    expect(
+      await screen.findByText("You are not a member of the space this note is in."),
+    ).toBeInTheDocument();
+    expect(navigateMock).not.toHaveBeenCalledWith("space");
+    expect(screen.getByText("Substation 14 maintenance window, 12 January")).toBeInTheDocument();
   });
 });

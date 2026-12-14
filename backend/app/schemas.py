@@ -186,6 +186,17 @@ class NoteUpdateRequest(ApiModel):
     tags: list[str] | None = None
 
 
+class NoteDeleteResponse(ApiModel):
+    """What DELETE /notes/{id} returns once the note is removed (US-009, AC-017):
+    confirmation that it is gone. It no longer appears in GET /spaces/{id}/notes'
+    list for any member, and GET /notes/{id} for this id now returns NOTE_NOT_FOUND.
+    Refused with NOTE_NOT_FOUND when `id` already names no note, and with
+    NOT_SPACE_MEMBER when the caller does not belong to the space it is in."""
+
+    id: str
+    deleted: bool = True
+
+
 class NoteListResponse(ApiModel):
     """What GET /spaces/{id}/notes returns: the notes of that space the caller
     belongs to (US-006, AC-013; US-007, AC-014), optionally narrowed to one

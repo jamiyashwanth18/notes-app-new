@@ -26,9 +26,16 @@ from app.errors import (
     TITLE_REQUIRED,
 )
 from app.models import Note, User
-from app.schemas import NoteCreateRequest, NoteListResponse, NoteResponse, NoteUpdateRequest
+from app.schemas import (
+    NoteCreateRequest,
+    NoteDeleteResponse,
+    NoteListResponse,
+    NoteResponse,
+    NoteUpdateRequest,
+)
 from app.services import (
     create_note_for_member,
+    delete_note_for_member,
     get_note_for_member,
     list_space_notes,
     update_note_for_member,
@@ -156,3 +163,26 @@ def edit_note(
     )
     db.commit()
     return _to_response(note)
+
+
+@router.delete(
+    "/notes/{id}",
+    responses={
+        NOT_SIGNED_IN[0]: {"description": NOT_SIGNED_IN[1]},
+        NOTE_NOT_FOUND[0]: {"description": NOTE_NOT_FOUND[1]},
+        NOT_SPACE_MEMBER[0]: {"description": NOT_SPACE_MEMBER[1]},
+    },
+)
+def delete_note(
+    id: str,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> NoteDeleteResponse:
+    """Delete a note after confirmation (US-009, AC-017): any member of its space may
+    remove it, and it then no longer appears in the space's listings for any member.
+    Refused with NOTE_NOT_FOUND when `id` names no note, and with NOT_SPACE_MEMBER
+    when the caller does not belong to the space it is in.
+    """
+    delete_note_for_member(db, user, id)
+    db.commit()
+    return NoteDeleteResponse(id=id)

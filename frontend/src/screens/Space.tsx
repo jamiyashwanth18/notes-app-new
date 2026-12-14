@@ -133,6 +133,8 @@ export default function Screen() {
   const [flash, setFlash] = React.useState(null);
   const [memberError, setMemberError] = React.useState("");
   const [removeError, setRemoveError] = React.useState("");
+  const [deleteNoteError, setDeleteNoteError] = React.useState("");
+  const [deletingNote, setDeletingNote] = React.useState(false);
 
   // AC-012 / AC-013: access to a space, and its notes, is decided by the API, not by
   // anything held locally. accessState starts "loading" on every space (and every
@@ -155,6 +157,7 @@ export default function Screen() {
     setTag(null);
     setComposing(false);
     setConfirmNote(null);
+    setDeleteNoteError("");
     setMoving(null);
 
     (async () => {
@@ -321,6 +324,34 @@ export default function Screen() {
       },
     ]);
     setFlash(data.email + " can now open this space.");
+  };
+
+  // AC-017: deleting a note removes it from the space, server-side, so it no longer
+  // appears in its listing for any member. A refused deletion leaves the note as it
+  // was and shows why.
+  const deleteNote = async () => {
+    const target = confirmNote;
+    if (!target) return;
+    setDeleteNoteError("");
+    setDeletingNote(true);
+    const { error, response } = await api.DELETE("/notes/{id}", {
+      params: { path: { id: target.id } },
+    });
+    setDeletingNote(false);
+    if (error) {
+      const status = response?.status;
+      setDeleteNoteError(
+        status === 404
+          ? "This note no longer exists."
+          : status === 403
+            ? "You are not a member of this space."
+            : "Could not delete that note. Try again.",
+      );
+      return;
+    }
+    setNotes((prev) => prev.filter((n) => n.id !== target.id));
+    setFlash("“" + target.title + "” deleted.");
+    setConfirmNote(null);
   };
 
   // AC-011: removing a member revokes their access to the space and its notes, and
@@ -833,9 +864,20 @@ export default function Screen() {
                         It leaves {spaceName} for every member, with its tags and attachments. This
                         cannot be undone.
                       </p>
+                      {deleteNoteError && (
+                        <p
+                          role="alert"
+                          className="mt-3 flex items-start gap-2 text-sm leading-6"
+                          style={mono}
+                        >
+                          <AlertCircle className="mt-[2px] h-4 w-4 shrink-0" aria-hidden="true" />
+                          {deleteNoteError}
+                        </p>
+                      )}
                       <div className="mt-5 flex flex-wrap gap-3">
                         <Button
                           autoFocus
+                          disabled={deletingNote}
                           className={"h-11 px-5 text-sm font-semibold " + focus}
                           style={{
                             backgroundColor: brand.accentColor,
@@ -843,15 +885,12 @@ export default function Screen() {
                             border: `3px solid ${brand.backgroundColor}`,
                             borderRadius: 0,
                           }}
-                          onClick={() => {
-                            setNotes(notes.filter((n) => n.id !== confirmNote.id));
-                            setFlash("“" + confirmNote.title + "” deleted.");
-                            setConfirmNote(null);
-                          }}
+                          onClick={deleteNote}
                         >
-                          Delete note
+                          {deletingNote ? "Deleting…" : "Delete note"}
                         </Button>
                         <Button
+                          disabled={deletingNote}
                           className={"h-11 px-5 text-sm " + focus}
                           style={{
                             backgroundColor: "transparent",
@@ -859,7 +898,10 @@ export default function Screen() {
                             border: `3px solid ${brand.backgroundColor}`,
                             borderRadius: 0,
                           }}
-                          onClick={() => setConfirmNote(null)}
+                          onClick={() => {
+                            setDeleteNoteError("");
+                            setConfirmNote(null);
+                          }}
                         >
                           Keep it
                         </Button>
@@ -958,6 +1000,7 @@ export default function Screen() {
                               setMoving(note);
                               setConfirmNote(null);
                             } else {
+                              setDeleteNoteError("");
                               setConfirmNote(note);
                               setMoving(null);
                             }

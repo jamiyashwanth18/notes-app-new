@@ -265,6 +265,76 @@ describe("Space screen note creation", () => {
   });
 });
 
+describe("Space screen note deletion", () => {
+  beforeEach(() => {
+    navigateMock.mockReset();
+    getMock.mockReset();
+    postMock.mockReset();
+    deleteMock.mockReset();
+  });
+
+  const note = {
+    id: "n-7",
+    spaceId: "spc-grid",
+    title: "Storm response: 18 Dec briefing",
+    content: "Load-shedding order and the thresholds we hold.",
+    folder: null,
+    tags: [],
+  };
+
+  it("[AC-017] deleting a note calls the delete endpoint, removes it from the listing and confirms it", async () => {
+    mockGranted({ role: "owner", notes: [note] });
+    deleteMock.mockResolvedValue({
+      data: { id: "n-7", deleted: true },
+      error: undefined,
+      response: { status: 200 },
+    });
+
+    const user = userEvent.setup();
+    render(<Screen />);
+    await screen.findByText("Storm response: 18 Dec briefing");
+
+    await user.click(
+      screen.getByRole("button", { name: "Delete Storm response: 18 Dec briefing" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Delete note" }));
+
+    await waitFor(() =>
+      expect(deleteMock).toHaveBeenCalledWith(
+        "/notes/{id}",
+        expect.objectContaining({ params: { path: { id: "n-7" } } }),
+      ),
+    );
+
+    expect(
+      await screen.findByText("“Storm response: 18 Dec briefing” deleted."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Storm response: 18 Dec briefing")).not.toBeInTheDocument();
+  });
+
+  it("[AC-017] a refused deletion keeps the note in the listing and reports it", async () => {
+    mockGranted({ role: "owner", notes: [note] });
+    deleteMock.mockResolvedValue({
+      data: undefined,
+      error: { detail: "forbidden" },
+      response: { status: 403 },
+    });
+
+    const user = userEvent.setup();
+    render(<Screen />);
+    await screen.findByText("Storm response: 18 Dec briefing");
+
+    await user.click(
+      screen.getByRole("button", { name: "Delete Storm response: 18 Dec briefing" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Delete note" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("You are not a member of this space.");
+    expect(screen.getByText("Storm response: 18 Dec briefing")).toBeInTheDocument();
+  });
+});
+
 describe("Space screen access handling", () => {
   beforeEach(() => {
     navigateMock.mockReset();

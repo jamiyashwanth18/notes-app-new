@@ -415,3 +415,18 @@ def update_note_for_member(
         note.tags = list(tags)
     session.flush()
     return note
+
+
+def delete_note_for_member(session: Session, user: User, note_id: str) -> None:
+    """Delete a note (US-009, AC-017): any member of its space may remove it, and it
+    then no longer appears in the space's listings for any member.
+
+    Raises NOTE_NOT_FOUND when `note_id` names no note, and NOT_SPACE_MEMBER when
+    `user` does not belong to the space it is in: the note is left in place.
+    """
+    note = session.get(Note, note_id)
+    if note is None:
+        raise HTTPException(*NOTE_NOT_FOUND)
+    _require_space_member(session, note.space_id, user)
+    session.delete(note)
+    session.flush()

@@ -309,7 +309,14 @@ export interface paths {
          */
         put: operations["edit_note_notes__id__put"];
         post?: never;
-        delete?: never;
+        /**
+         * Delete Note
+         * @description Delete a note after confirmation (US-009, AC-017): any member of its space may
+         *     remove it, and it then no longer appears in the space's listings for any member.
+         *     Refused with NOTE_NOT_FOUND when `id` names no note, and with NOT_SPACE_MEMBER
+         *     when the caller does not belong to the space it is in.
+         */
+        delete: operations["delete_note_notes__id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -511,6 +518,23 @@ export interface components {
              * @default []
              */
             tags: string[];
+        };
+        /**
+         * NoteDeleteResponse
+         * @description What DELETE /notes/{id} returns once the note is removed (US-009, AC-017):
+         *     confirmation that it is gone. It no longer appears in GET /spaces/{id}/notes'
+         *     list for any member, and GET /notes/{id} for this id now returns NOTE_NOT_FOUND.
+         *     Refused with NOTE_NOT_FOUND when `id` already names no note, and with
+         *     NOT_SPACE_MEMBER when the caller does not belong to the space it is in.
+         */
+        NoteDeleteResponse: {
+            /** Id */
+            id: string;
+            /**
+             * Deleted
+             * @default true
+             */
+            deleted: boolean;
         };
         /**
          * NoteListResponse
@@ -1354,6 +1378,58 @@ export interface operations {
                 content?: never;
             };
             /** @description Your role in this space does not permit editing its notes. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Note not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_note_notes__id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteDeleteResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You are not a member of this space. */
             403: {
                 headers: {
                     [name: string]: unknown;

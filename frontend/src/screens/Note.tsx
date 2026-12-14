@@ -56,6 +56,12 @@ export default function Screen() {
   const [saving, setSaving] = React.useState(false);
   const [saveError, setSaveError] = React.useState("");
 
+  // AC-017: deleting a note, with confirmation, removes it from its space for every
+  // member and returns the caller to the space listing.
+  const [confirmingDelete, setConfirmingDelete] = React.useState(false);
+  const [deleting, setDeleting] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState("");
+
   const startEdit = () => {
     if (!note) return;
     setEditTitle(note.title);
@@ -93,6 +99,28 @@ export default function Screen() {
     setEditing(false);
   };
 
+  const deleteNote = async () => {
+    setDeleting(true);
+    setDeleteError("");
+    const { error, response } = await api.DELETE("/notes/{id}", {
+      params: { path: { id: noteId } },
+    });
+    setDeleting(false);
+    if (error) {
+      const status = response?.status;
+      setDeleteError(
+        status === 403
+          ? "You are not a member of the space this note is in."
+          : status === 404
+            ? "This note does not exist."
+            : "Could not delete this note. Try again.",
+      );
+      return;
+    }
+    setConfirmingDelete(false);
+    navigate("space");
+  };
+
   const load = React.useCallback(() => {
     let cancelled = false;
     setState("loading");
@@ -100,6 +128,8 @@ export default function Screen() {
     setDeniedMessage("");
     setEditing(false);
     setSaveError("");
+    setConfirmingDelete(false);
+    setDeleteError("");
 
     (async () => {
       const { data, error, response } = await api.GET("/notes/{id}", {
@@ -274,11 +304,56 @@ export default function Screen() {
                 >
                   {note.title}
                 </h1>
-                <Btn onClick={startEdit}>Edit</Btn>
+                <div className="flex flex-wrap gap-3">
+                  <Btn onClick={startEdit}>Edit</Btn>
+                  <Btn
+                    onClick={() => {
+                      setDeleteError("");
+                      setConfirmingDelete(true);
+                    }}
+                  >
+                    Delete
+                  </Btn>
+                </div>
               </div>
               <div className="mt-6 max-w-[68ch] text-[15px]">
                 <RichTextContent content={note.content} />
               </div>
+
+              {confirmingDelete ? (
+                <section
+                  className="pnl mt-6 p-5"
+                  style={{ backgroundColor: brand.primaryColor, color: brand.backgroundColor }}
+                  aria-labelledby="delete-h"
+                >
+                  <h2 id="delete-h" className="text-xl" style={{ fontFamily: brand.fontHeading }}>
+                    Delete this note?
+                  </h2>
+                  <p className="mt-2 max-w-[60ch] text-[14px] leading-relaxed">
+                    It is removed from its space and no longer appears in its listings for any
+                    member. This cannot be undone.
+                  </p>
+                  {deleteError ? (
+                    <p role="alert" className="mt-3 flex items-center gap-2 text-[14px]">
+                      <AlertCircle size={16} aria-hidden="true" /> {deleteError}
+                    </p>
+                  ) : null}
+                  <div className="mt-5 flex flex-wrap gap-3">
+                    <Btn accent onClick={deleteNote} disabled={deleting}>
+                      {deleting ? "Deleting…" : "Delete note"}
+                    </Btn>
+                    <Btn
+                      onClick={() => {
+                        setDeleteError("");
+                        setConfirmingDelete(false);
+                      }}
+                      disabled={deleting}
+                    >
+                      Keep it
+                    </Btn>
+                  </div>
+                </section>
+              ) : null}
             </>
           )}
         </article>
