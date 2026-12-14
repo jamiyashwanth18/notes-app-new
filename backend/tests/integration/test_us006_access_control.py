@@ -135,11 +135,11 @@ def test_tc045_non_permitted_space_never_appears_in_a_non_members_list(
 ) -> None:
     olivia_tok = _sso_sign_in(client, "valid-saml-assertion-us006-olivia-tc045")
     nate_tok = _sso_sign_in(client, "valid-saml-assertion-us006-nate-tc045")
-    nate_id = _me(client, nate_tok)["id"]
 
     s100_id = _create_space(client, olivia_tok, "Budget Space")
+    # Creating a space automatically makes the creator a member, so Nate is already
+    # a member of S-300 here, satisfying the precondition without a redundant add.
     s300_id = _create_space(client, nate_tok, "Nate's Team")
-    _add_member(client, nate_tok, s300_id, nate_id)
 
     ids = _space_ids(client, nate_tok)
     assert s300_id in ids

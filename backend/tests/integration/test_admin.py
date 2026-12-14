@@ -64,8 +64,9 @@ def test_tc014_space_owner_role_takes_effect_immediately_for_existing_session(
         json={"name": "Noah Research Space"},
         headers={"Authorization": f"Bearer {noah_tok}"},
     )
-    assert space_response.status_code == 200, space_response.text
+    assert space_response.status_code == 201, space_response.text
     assert space_response.json()["name"] == "Noah Research Space"
+    assert space_response.json()["role"] == "owner"
 
 
 def test_tc015_admin_role_takes_effect_immediately_for_existing_session(
