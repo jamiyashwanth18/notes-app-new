@@ -15,7 +15,7 @@ Build a notes application
 |---|---|
 | [Requirements](requirements/README.md) | v1 approved |
 | [Architecture](architecture/README.md) | 26 entries |
-| [Planning](planning/README.md) | 7 entries |
+| [Planning](planning/README.md) | 12 entries |
 | [Development](development/README.md) | 0 entries |
 | [Testing](testing/README.md) | 0 entries |
 | [Deployment](deployment/README.md) | 0 entries |
