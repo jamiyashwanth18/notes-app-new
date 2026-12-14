@@ -12,27 +12,27 @@
 | GET | /auth/me | me | `backend/app/auth.py:254` | — |
 | GET | /auth/sso/callback | sso_callback | `backend/app/routers/sso_auth.py:41` | — |
 | GET | /auth/sso/login | sso_login | `backend/app/routers/sso_auth.py:35` | Redirect the browser to the corporate identity provider to begin SSO sign-in. |
-| GET | /health | health | `backend/app/main.py:92` | Liveness probe, and the only route here that is not a stub. |
-| GET | /home | home | `backend/app/routers/stubs.py:51` | Home view scoped to the caller's spaces and recently viewed notes (US-014). |
+| GET | /health | health | `backend/app/main.py:93` | Liveness probe, and the only route here that is not a stub. |
+| GET | /home | home | `backend/app/routers/stubs.py:81` | Home view scoped to the caller's spaces and recently viewed notes (US-014). |
 | GET | /me | me | `backend/app/routers/sso_auth.py:61` | Return the signed-in user's identity and global role, read from their session. |
-| GET | /notes/{id} | get_note | `backend/app/routers/stubs.py:79` | Read a note (US-014). Not yet implemented beyond the placeholder; refused |
-| POST | /spaces | create_space | `backend/app/routers/stubs.py:62` | — |
-| GET | /spaces/{id} | get_space | `backend/app/routers/stubs.py:71` | Read a space (US-014). Not yet implemented beyond the placeholder; refused |
+| GET | /notes/{id} | get_note | `backend/app/routers/stubs.py:158` | — |
+| PUT | /notes/{id} | edit_note | `backend/app/routers/stubs.py:178` | — |
+| GET | /spaces | list_spaces | `backend/app/routers/spaces.py:63` | — |
+| POST | /spaces | create_space | `backend/app/routers/spaces.py:41` | — |
+| GET | /spaces/{id} | get_space | `backend/app/routers/stubs.py:92` | — |
+| POST | /spaces/{id}/members | add_member | `backend/app/routers/spaces.py:74` | — |
+| DELETE | /spaces/{id}/members/{user_id} | remove_member | `backend/app/routers/spaces.py:117` | — |
+| GET | /spaces/{id}/notes | list_space_notes | `backend/app/routers/stubs.py:111` | — |
+| POST | /spaces/{id}/notes | create_space_note | `backend/app/routers/stubs.py:133` | — |
 <!-- sdlc:auto:end endpoints -->
 
 <!-- sdlc:auto:start drift -->
 **Designed but missing:**
 
 - DELETE /notes/{id}
-- DELETE /spaces/{id}/members/{user_id}
 - GET /attachments/{id}/download
-- GET /spaces
-- GET /spaces/{id}/notes
 - POST /notes/{id}/attachments
 - POST /spaces/{id}/folders
-- POST /spaces/{id}/members
-- POST /spaces/{id}/notes
-- PUT /notes/{id}
 - PUT /notes/{id}/location
 
 **Code only:**
@@ -42,5 +42,5 @@
 <!-- sdlc:auto:end drift -->
 
 <!-- sdlc:auto:start source -->
-Generated from commit `094f89e`
+Generated from commit `d4425df`
 <!-- sdlc:auto:end source -->
