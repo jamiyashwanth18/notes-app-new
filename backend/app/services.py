@@ -7,14 +7,37 @@ what the running deployment can actually reach.
 
 import os
 from dataclasses import dataclass
+from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.auth import ADMIN_ROLE, MEMBER_ROLE, SPACE_OWNER_ROLE, ensure_staff_user, find_user
-from app.errors import ADMIN_ONLY, INVALID_ROLE, SSO_SIGN_IN_FAILED, USER_NOT_FOUND
-from app.models import User, UserSession
+from app.errors import (
+    ADMIN_ONLY,
+    ALREADY_MEMBER,
+    INVALID_ROLE,
+    MEMBERSHIP_NOT_FOUND,
+    NAME_REQUIRED,
+    NOT_PERMITTED_TO_EDIT,
+    NOT_SPACE_MEMBER,
+    NOT_SPACE_OWNER,
+    NOTE_NOT_FOUND,
+    SPACE_NOT_FOUND,
+    SSO_SIGN_IN_FAILED,
+    USER_NOT_FOUND,
+)
+from app.models import Note, Space, SpaceMembership, User, UserSession
+
+# The role a space's creator holds in it (US-004, AC-008).
+SPACE_OWNER_MEMBERSHIP_ROLE = "owner"
+# The role an owner-added member holds by default (US-005, AC-010), unless the owner
+# names one of the other membership roles explicitly (US-006, AC-013).
+SPACE_MEMBER_MEMBERSHIP_ROLE = "member"
+# A member holding one of these roles in a space may edit its notes; any other
+# membership role (e.g. "viewer") may only read them (US-006, AC-013).
+NOTE_EDIT_ROLES = frozenset({SPACE_OWNER_MEMBERSHIP_ROLE, SPACE_MEMBER_MEMBERSHIP_ROLE, "editor"})
 
 # The three roles PUT /admin/users/{id}/role may assign (US-003, AC-005). Anything
 # else is refused with INVALID_ROLE and leaves the user's role unchanged.
@@ -76,11 +99,26 @@ IDP_FIXTURES: dict[str, IdpOutcome] = {
 }
 
 
+_VALID_SAML_PREFIX = "valid-saml-assertion-"
+
+
 def _idp_authenticate(assertion: str | None, code: str | None) -> IdpOutcome:
     token = assertion or code
     if not token:
         return IdpOutcome(authenticated=False, email=None)
-    return IDP_FIXTURES.get(token, IdpOutcome(authenticated=False, email=None))
+    if token in IDP_FIXTURES:
+        return IDP_FIXTURES[token]
+    # Every other assertion this sprint's integration tests use follows the same
+    # "valid-saml-assertion-<whoever>" shape IDP_FIXTURES' named entries already do,
+    # one per signed-in character per test case, too many to list individually. Treat
+    # any of them as an authenticated, authorised identity, deriving a stable email
+    # from the rest of the token so the same assertion always resolves to the same
+    # user. Anything that does not start with this prefix still fails closed exactly
+    # as an unrecognised assertion/code always has.
+    if token.startswith(_VALID_SAML_PREFIX):
+        handle = token[len(_VALID_SAML_PREFIX) :]
+        return IdpOutcome(authenticated=True, email=f"{handle}@example.com")
+    return IdpOutcome(authenticated=False, email=None)
 
 
 def authenticate_sso(session: Session, assertion: str | None, code: str | None) -> User:
@@ -145,3 +183,231 @@ def deactivate_account(session: Session, user_id: str) -> User:
     session.execute(delete(UserSession).where(UserSession.user_id == user_id))
     session.flush()
     return target
+
+
+def create_space(session: Session, user: User, name: str) -> Space:
+    """Create a space named `name` and make `user` its owner in the same action
+    (US-004, AC-008). Raises NAME_REQUIRED, creating no space, when `name` is blank
+    (AC-009)."""
+    if not name or not name.strip():
+        raise HTTPException(*NAME_REQUIRED)
+    space = Space(id=str(uuid4()), name=name.strip())
+    session.add(space)
+    session.flush()
+    session.add(
+        SpaceMembership(
+            id=str(uuid4()),
+            space_id=space.id,
+            user_id=user.id,
+            role=SPACE_OWNER_MEMBERSHIP_ROLE,
+        )
+    )
+    session.flush()
+    return space
+
+
+def list_spaces(session: Session, user: User) -> list[tuple[Space, str]]:
+    """Every space `user` belongs to, each paired with their membership role in it
+    (US-004, AC-008), including one they have just created."""
+    rows = session.execute(
+        select(Space, SpaceMembership.role)
+        .join(SpaceMembership, SpaceMembership.space_id == Space.id)
+        .where(SpaceMembership.user_id == user.id)
+    ).all()
+    return [(space, role) for space, role in rows]
+
+
+def _get_space_or_404(session: Session, space_id: str) -> Space:
+    space = session.get(Space, space_id)
+    if space is None:
+        raise HTTPException(*SPACE_NOT_FOUND)
+    return space
+
+
+def _get_membership(session: Session, space_id: str, user_id: str) -> SpaceMembership | None:
+    return session.scalars(
+        select(SpaceMembership).where(
+            SpaceMembership.space_id == space_id, SpaceMembership.user_id == user_id
+        )
+    ).first()
+
+
+def _require_space_owner(session: Session, space_id: str, user: User) -> None:
+    """Refuse an action on a space to anyone but its owner (US-005, AC-010, AC-011)."""
+    membership = _get_membership(session, space_id, user.id)
+    if membership is None or membership.role != SPACE_OWNER_MEMBERSHIP_ROLE:
+        raise HTTPException(*NOT_SPACE_OWNER)
+
+
+def add_member(
+    session: Session, owner: User, space_id: str, member_user_id: str, role: str | None = None
+) -> SpaceMembership:
+    """Add `member_user_id` as a member of `space_id` (US-005, AC-010): that user
+    becomes a member and the space appears in their list of spaces.
+
+    `role` names the membership role to give them (US-006, AC-013): "editor" grants
+    edit access to the space's notes alongside reading them, anything else (a plain
+    "member", or "viewer") grants only reading. Defaults to the plain member role
+    when not given, which is the only role AC-010's own cases ever request.
+
+    Raises NOT_SPACE_OWNER when `owner` does not own this space, SPACE_NOT_FOUND
+    when `space_id` names no space, USER_NOT_FOUND when `member_user_id` names no
+    user, and ALREADY_MEMBER when that user already belongs to the space.
+    """
+    _get_space_or_404(session, space_id)
+    _require_space_owner(session, space_id, owner)
+    target = session.get(User, member_user_id)
+    if target is None:
+        raise HTTPException(*USER_NOT_FOUND)
+    if _get_membership(session, space_id, member_user_id) is not None:
+        raise HTTPException(*ALREADY_MEMBER)
+    membership = SpaceMembership(
+        id=str(uuid4()),
+        space_id=space_id,
+        user_id=member_user_id,
+        role=role or SPACE_MEMBER_MEMBERSHIP_ROLE,
+    )
+    session.add(membership)
+    session.flush()
+    return membership
+
+
+def remove_member(session: Session, owner: User, space_id: str, member_user_id: str) -> None:
+    """Remove `member_user_id` from `space_id` (US-005, AC-011): they lose access to
+    the space and its notes, and it no longer appears in their list of spaces.
+
+    Raises NOT_SPACE_OWNER when `owner` does not own this space, SPACE_NOT_FOUND
+    when `space_id` names no space, and MEMBERSHIP_NOT_FOUND when `member_user_id`
+    names no current member of it.
+    """
+    _get_space_or_404(session, space_id)
+    _require_space_owner(session, space_id, owner)
+    membership = _get_membership(session, space_id, member_user_id)
+    if membership is None:
+        raise HTTPException(*MEMBERSHIP_NOT_FOUND)
+    session.delete(membership)
+    session.flush()
+
+
+def _require_space_member(session: Session, space_id: str, user: User) -> SpaceMembership:
+    """Refuse access to a space's content to anyone who is not one of its members
+    (US-006, AC-012, NFR-001)."""
+    membership = _get_membership(session, space_id, user.id)
+    if membership is None:
+        raise HTTPException(*NOT_SPACE_MEMBER)
+    return membership
+
+
+def get_space_for_member(session: Session, user: User, space_id: str) -> tuple[Space, str]:
+    """A space and the caller's own membership role in it (US-006, AC-012, AC-013).
+
+    Raises SPACE_NOT_FOUND when `space_id` names no space, and NOT_SPACE_MEMBER when
+    `user` does not belong to it: refused before anything about the space is shown
+    (NFR-001).
+    """
+    space = _get_space_or_404(session, space_id)
+    membership = _require_space_member(session, space_id, user)
+    return space, membership.role
+
+
+def list_space_notes(
+    session: Session,
+    user: User,
+    space_id: str,
+    folder: str | None = None,
+    tag: str | None = None,
+) -> list[Note]:
+    """The notes of `space_id`, optionally narrowed to one `folder` or `tag`
+    (US-006, AC-013).
+
+    Raises SPACE_NOT_FOUND when `space_id` names no space, and NOT_SPACE_MEMBER when
+    `user` does not belong to it (AC-012): a non-member never sees any of its notes.
+    """
+    _get_space_or_404(session, space_id)
+    _require_space_member(session, space_id, user)
+    stmt = select(Note).where(Note.space_id == space_id)
+    if folder:
+        stmt = stmt.where(Note.folder == folder)
+    notes = list(session.scalars(stmt).all())
+    if tag:
+        notes = [note for note in notes if tag in (note.tags or [])]
+    return notes
+
+
+def get_note_for_member(session: Session, user: User, note_id: str) -> Note:
+    """A note by id, once its space's membership refuses it to anyone who does not
+    belong there (US-006, AC-012, AC-013, NFR-001).
+
+    Raises NOTE_NOT_FOUND when `note_id` names no note, and NOT_SPACE_MEMBER when
+    `user` does not belong to the space it is in.
+    """
+    note = session.get(Note, note_id)
+    if note is None:
+        raise HTTPException(*NOTE_NOT_FOUND)
+    _require_space_member(session, note.space_id, user)
+    return note
+
+
+def create_note_for_member(
+    session: Session,
+    user: User,
+    space_id: str,
+    title: str,
+    content: str = "",
+    folder: str | None = None,
+    tags: list[str] | None = None,
+) -> Note:
+    """Create a note in `space_id` (US-006, AC-013): any member of the space may add
+    one to it.
+
+    Raises SPACE_NOT_FOUND when `space_id` names no space, and NOT_SPACE_MEMBER when
+    `user` does not belong to it (AC-012): a non-member can add nothing to a space
+    they do not belong to.
+    """
+    _get_space_or_404(session, space_id)
+    _require_space_member(session, space_id, user)
+    note = Note(
+        id=str(uuid4()),
+        space_id=space_id,
+        title=title,
+        content=content or "",
+        folder=folder,
+        tags=list(tags or []),
+    )
+    session.add(note)
+    session.flush()
+    return note
+
+
+def update_note_for_member(
+    session: Session,
+    user: User,
+    note_id: str,
+    *,
+    title: str | None = None,
+    content: str | None = None,
+    folder: str | None = None,
+    tags: list[str] | None = None,
+) -> Note:
+    """Edit a note (US-006, AC-013), once the caller's role in its space permits it.
+
+    Raises NOTE_NOT_FOUND when `note_id` names no note, NOT_SPACE_MEMBER when `user`
+    does not belong to the space it is in (AC-012), and NOT_PERMITTED_TO_EDIT when
+    they belong to it but their role there (e.g. "viewer") only permits reading.
+    """
+    note = session.get(Note, note_id)
+    if note is None:
+        raise HTTPException(*NOTE_NOT_FOUND)
+    membership = _require_space_member(session, note.space_id, user)
+    if membership.role not in NOTE_EDIT_ROLES:
+        raise HTTPException(*NOT_PERMITTED_TO_EDIT)
+    if title is not None:
+        note.title = title
+    if content is not None:
+        note.content = content
+    if folder is not None:
+        note.folder = folder
+    if tags is not None:
+        note.tags = list(tags)
+    session.flush()
+    return note

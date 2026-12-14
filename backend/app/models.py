@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -24,6 +24,45 @@ class User(Base):
     active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
+
+
+class Space(Base):
+    """A team space (US-004): a named, shared place a team organises its notes in.
+    Created with a name (AC-008); its creator becomes its owner through a
+    SpaceMembership row made in the same action."""
+
+    __tablename__ = "spaces"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+
+
+class SpaceMembership(Base):
+    """Which users belong to which space, and their role in it (US-004). The space's
+    creator gets a row with role "owner" (AC-008)."""
+
+    __tablename__ = "space_memberships"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    space_id: Mapped[str] = mapped_column(String(36), ForeignKey("spaces.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    role: Mapped[str] = mapped_column(String(50), nullable=False)
+
+
+class Note(Base):
+    """A note that belongs to one space (US-006): visible only to the members of
+    that space (NFR-001). Created in a folder and/or tagged for later filtering
+    (GET /spaces/{id}/notes); its content is readable and editable according to the
+    caller's role in the space (AC-013)."""
+
+    __tablename__ = "notes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    space_id: Mapped[str] = mapped_column(String(36), ForeignKey("spaces.id"), nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    folder: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
 
 
 class UserSession(Base):

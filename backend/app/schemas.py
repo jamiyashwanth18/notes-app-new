@@ -86,3 +86,82 @@ class DeactivateUserResponse(ApiModel):
     id: str
     email: str
     active: bool = False
+
+
+class SpaceCreateRequest(ApiModel):
+    """What POST /spaces takes: the name of the space to create (US-004, AC-008). A
+    blank name is refused with NAME_REQUIRED and no space is created (AC-009)."""
+
+    name: str
+
+
+class SpaceResponse(ApiModel):
+    """A space as its caller sees it (US-004): what POST /spaces returns once the
+    space is created, and what each entry of GET /spaces' list is. `role` is the
+    caller's own membership role in this space, "owner" for the one who created it
+    (AC-008)."""
+
+    id: str
+    name: str
+    role: str
+
+
+class SpaceListResponse(ApiModel):
+    """What GET /spaces returns: every space the caller belongs to (US-004, AC-008),
+    including one they have just created."""
+
+    spaces: list[SpaceResponse]
+
+
+class AddMemberRequest(ApiModel):
+    """What POST /spaces/{id}/members takes: the id of the authorised user the space's
+    owner adds as a member (US-005, AC-010). Unknown ids are refused with
+    USER_NOT_FOUND, and an id already a member is refused with ALREADY_MEMBER."""
+
+    user_id: str
+
+
+class SpaceMemberResponse(ApiModel):
+    """What POST /spaces/{id}/members returns once the user is added: the new
+    member's identity and their membership role in the space (US-005, AC-010), which
+    is "member" for everyone the owner adds this way. The space now appears in that
+    user's own list of spaces (GET /spaces)."""
+
+    space_id: str
+    user_id: str
+    email: str
+    role: str = "member"
+
+
+class RemoveMemberResponse(ApiModel):
+    """What DELETE /spaces/{id}/members/{user_id} returns once the member is removed
+    (US-005, AC-011): confirmation that they are no longer a member. They lose access
+    to the space and its notes, and the space no longer appears in their list."""
+
+    space_id: str
+    user_id: str
+    removed: bool = True
+
+
+class NoteResponse(ApiModel):
+    """A note as a space member sees it (US-006): what GET /notes/{id} returns, and
+    what each entry of GET /spaces/{id}/notes' list is. Refused with NOTE_NOT_FOUND
+    when `id` names no note, and with NOT_SPACE_MEMBER when the caller does not
+    belong to the space the note is in (AC-012); a member sees the note according to
+    their role in the space (AC-013)."""
+
+    id: str
+    space_id: str
+    title: str
+    content: str
+    folder: str | None = None
+    tags: list[str] = []
+
+
+class NoteListResponse(ApiModel):
+    """What GET /spaces/{id}/notes returns: the notes of that space the caller
+    belongs to (US-006, AC-013), optionally narrowed to one `folder` or `tag`.
+    Refused with NOT_SPACE_MEMBER when the caller is not a member of the space
+    (AC-012), and with SPACE_NOT_FOUND when `id` names no space."""
+
+    notes: list[NoteResponse]

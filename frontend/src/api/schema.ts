@@ -173,6 +173,171 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Spaces
+         * @description List the spaces the caller belongs to (AC-008), including one just created.
+         */
+        get: operations["list_spaces_spaces_get"];
+        put?: never;
+        /**
+         * Create Space
+         * @description Create a space with the given name; the caller becomes its owner (AC-008).
+         *
+         *     Fails with NAME_REQUIRED when `body.name` is blank, creating no space (AC-009).
+         */
+        post: operations["create_space_spaces_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Member
+         * @description Add an authorised user as a member of the space (US-005, AC-010).
+         *
+         *     Only the space's owner may call this (NOT_SPACE_OWNER otherwise). Fails with
+         *     SPACE_NOT_FOUND when `id` names no space, USER_NOT_FOUND when `body.user_id`
+         *     names no authorised user, and ALREADY_MEMBER when that user already belongs to
+         *     the space.
+         */
+        post: operations["add_member_spaces__id__members_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Member
+         * @description Remove a member of the space (US-005, AC-011): they lose access to the space
+         *     and its notes, and it no longer appears in their list of spaces.
+         *
+         *     Only the space's owner may call this (NOT_SPACE_OWNER otherwise). Fails with
+         *     SPACE_NOT_FOUND when `id` names no space, and MEMBERSHIP_NOT_FOUND when
+         *     `user_id` names no current member of it.
+         */
+        delete: operations["remove_member_spaces__id__members__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Home
+         * @description Home view scoped to the caller's spaces and recently viewed notes (US-014).
+         *
+         *     Not yet implemented beyond the empty placeholder every signed-in caller sees for
+         *     now; refused the same way any other protected route is when the session does not
+         *     resolve (US-002, US-003).
+         */
+        get: operations["home_home_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Space
+         * @description Read a space (US-006, AC-012, AC-013). Refused with SPACE_NOT_FOUND when `id`
+         *     names no space, and with NOT_SPACE_MEMBER when the caller does not belong to it.
+         */
+        get: operations["get_space_spaces__id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{id}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Space Notes
+         * @description List the notes of a space, optionally narrowed to one `folder` or `tag`
+         *     (US-006, AC-013). Refused with SPACE_NOT_FOUND when `id` names no space, and
+         *     with NOT_SPACE_MEMBER when the caller does not belong to it (AC-012).
+         */
+        get: operations["list_space_notes_spaces__id__notes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Note
+         * @description Read a note (US-006, AC-012, AC-013). Refused with NOTE_NOT_FOUND when `id`
+         *     names no note, and with NOT_SPACE_MEMBER when the caller does not belong to the
+         *     space it is in.
+         */
+        get: operations["get_note_notes__id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -197,6 +362,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AddMemberRequest
+         * @description What POST /spaces/{id}/members takes: the id of the authorised user the space's
+         *     owner adds as a member (US-005, AC-010). Unknown ids are refused with
+         *     USER_NOT_FOUND, and an id already a member is refused with ALREADY_MEMBER.
+         */
+        AddMemberRequest: {
+            /** Userid */
+            userId: string;
+        };
         /** CurrentUser */
         CurrentUser: {
             /** Id */
@@ -248,6 +423,23 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * HomeResponse
+         * @description Placeholder for GET /home (US-014) until spaces and recently viewed notes
+         *     exist to scope it to: an empty home view for the signed-in caller.
+         */
+        HomeResponse: {
+            /**
+             * Spaces
+             * @default []
+             */
+            spaces: string[];
+            /**
+             * Recentnotes
+             * @default []
+             */
+            recentNotes: string[];
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Email */
@@ -274,12 +466,118 @@ export interface components {
             revoked: boolean;
         };
         /**
+         * NoteListResponse
+         * @description What GET /spaces/{id}/notes returns: the notes of that space the caller
+         *     belongs to (US-006, AC-013), optionally narrowed to one `folder` or `tag`.
+         *     Refused with NOT_SPACE_MEMBER when the caller is not a member of the space
+         *     (AC-012), and with SPACE_NOT_FOUND when `id` names no space.
+         */
+        NoteListResponse: {
+            /** Notes */
+            notes: components["schemas"]["NoteResponse"][];
+        };
+        /**
+         * NoteResponse
+         * @description A note as a space member sees it (US-006): what GET /notes/{id} returns, and
+         *     what each entry of GET /spaces/{id}/notes' list is. Refused with NOTE_NOT_FOUND
+         *     when `id` names no note, and with NOT_SPACE_MEMBER when the caller does not
+         *     belong to the space the note is in (AC-012); a member sees the note according to
+         *     their role in the space (AC-013).
+         */
+        NoteResponse: {
+            /** Id */
+            id: string;
+            /** Spaceid */
+            spaceId: string;
+            /** Title */
+            title: string;
+            /** Content */
+            content: string;
+            /** Folder */
+            folder?: string | null;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+        };
+        /**
+         * RemoveMemberResponse
+         * @description What DELETE /spaces/{id}/members/{user_id} returns once the member is removed
+         *     (US-005, AC-011): confirmation that they are no longer a member. They lose access
+         *     to the space and its notes, and the space no longer appears in their list.
+         */
+        RemoveMemberResponse: {
+            /** Spaceid */
+            spaceId: string;
+            /** Userid */
+            userId: string;
+            /**
+             * Removed
+             * @default true
+             */
+            removed: boolean;
+        };
+        /**
          * RoleAssignmentRequest
          * @description What PUT /admin/users/{id}/role takes: the role an administrator assigns a user
          *     (US-003, AC-005). Must be one of "admin", "space_owner" or "member"; anything else
          *     is refused with INVALID_ROLE (AC-005) and leaves the user's role unchanged.
          */
         RoleAssignmentRequest: {
+            /** Role */
+            role: string;
+        };
+        /**
+         * SpaceCreateRequest
+         * @description What POST /spaces takes: the name of the space to create (US-004, AC-008). A
+         *     blank name is refused with NAME_REQUIRED and no space is created (AC-009).
+         */
+        SpaceCreateRequest: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * SpaceListResponse
+         * @description What GET /spaces returns: every space the caller belongs to (US-004, AC-008),
+         *     including one they have just created.
+         */
+        SpaceListResponse: {
+            /** Spaces */
+            spaces: components["schemas"]["SpaceResponse"][];
+        };
+        /**
+         * SpaceMemberResponse
+         * @description What POST /spaces/{id}/members returns once the user is added: the new
+         *     member's identity and their membership role in the space (US-005, AC-010), which
+         *     is "member" for everyone the owner adds this way. The space now appears in that
+         *     user's own list of spaces (GET /spaces).
+         */
+        SpaceMemberResponse: {
+            /** Spaceid */
+            spaceId: string;
+            /** Userid */
+            userId: string;
+            /** Email */
+            email: string;
+            /**
+             * Role
+             * @default member
+             */
+            role: string;
+        };
+        /**
+         * SpaceResponse
+         * @description A space as its caller sees it (US-004): what POST /spaces returns once the
+         *     space is created, and what each entry of GET /spaces' list is. `role` is the
+         *     caller's own membership role in this space, "owner" for the one who created it
+         *     (AC-008).
+         */
+        SpaceResponse: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
             /** Role */
             role: string;
         };
@@ -580,6 +878,382 @@ export interface operations {
                 content?: never;
             };
             /** @description User not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_spaces_spaces_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceListResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_space_spaces_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceResponse"];
+                };
+            };
+            /** @description Provide a name for the space. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_member_spaces__id__members_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceMemberResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the space's owner can manage its members. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description User not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This user is already a member of the space. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_member_spaces__id__members__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoveMemberResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the space's owner can manage its members. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This user is not a member of the space. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    home_home_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_space_spaces__id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You are not a member of this space. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Space not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_space_notes_spaces__id__notes_get: {
+        parameters: {
+            query?: {
+                folder?: string | null;
+                tag?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteListResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You are not a member of this space. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Space not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_note_notes__id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You are not a member of this space. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Note not found. */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -42,3 +42,60 @@ USER_NOT_FOUND = (
     status.HTTP_404_NOT_FOUND,
     "User not found.",
 )
+
+# POST /spaces (US-004, AC-009): submitted with no name, or a blank one. The space is
+# not created and the caller is prompted to provide a name.
+NAME_REQUIRED = (
+    status.HTTP_400_BAD_REQUEST,
+    "Provide a name for the space.",
+)
+
+# POST /spaces/{id}/members, DELETE /spaces/{id}/members/{user_id}: {id} does not name
+# a space that exists.
+SPACE_NOT_FOUND = (
+    status.HTTP_404_NOT_FOUND,
+    "Space not found.",
+)
+
+# POST /spaces/{id}/members, DELETE /spaces/{id}/members/{user_id} (US-005, AC-010,
+# AC-011): the caller is signed in and may even be a member, but is not this space's
+# owner, so adding or removing a member is refused.
+NOT_SPACE_OWNER = (
+    status.HTTP_403_FORBIDDEN,
+    "Only the space's owner can manage its members.",
+)
+
+# POST /spaces/{id}/members (US-005, AC-010): user_id already names a member of this
+# space. No duplicate membership is created.
+ALREADY_MEMBER = (
+    status.HTTP_409_CONFLICT,
+    "This user is already a member of the space.",
+)
+
+# DELETE /spaces/{id}/members/{user_id} (US-005, AC-011): user_id does not name a
+# current member of this space, so there is nothing to remove.
+MEMBERSHIP_NOT_FOUND = (
+    status.HTTP_404_NOT_FOUND,
+    "This user is not a member of the space.",
+)
+
+# GET /spaces/{id}, GET /spaces/{id}/notes, GET /notes/{id} (US-006, AC-012): the
+# caller is signed in but is not a member of the space the space or note belongs to.
+# No space details, note list or note content is returned.
+NOT_SPACE_MEMBER = (
+    status.HTTP_403_FORBIDDEN,
+    "You are not a member of this space.",
+)
+
+# GET /notes/{id} (US-006): id does not name a note that exists.
+NOTE_NOT_FOUND = (
+    status.HTTP_404_NOT_FOUND,
+    "Note not found.",
+)
+
+# PUT /notes/{id} (US-006, AC-013): the caller belongs to the note's space, but their
+# role in it (e.g. "viewer") does not permit editing, only reading.
+NOT_PERMITTED_TO_EDIT = (
+    status.HTTP_403_FORBIDDEN,
+    "Your role in this space does not permit editing its notes.",
+)

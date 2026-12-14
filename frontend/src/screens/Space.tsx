@@ -7,140 +7,30 @@ import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
 import { DataForm, DataList } from "@/blocks";
+import { api } from "@/api/client";
 
 const { Button, Input, Label, Select, Badge, Tabs, Empty } = UI;
 
 const { Plus, X, Users, Clock, AlertCircle, CheckCircle } = Icons;
 
 // Space — browse folders, notes and tags inside a team space; manage members as owner.
+// AC-012: opening a space you do not belong to refuses access and shows no content.
+// AC-013: a member reads and edits the notes of a space they belong to, per their role.
 const VIEWER = { display_name: "Mara Lindqvist", email: "mara.lindqvist@northgrid.co" };
 
+// Decorative directory of the caller's own spaces for the switcher; the content of
+// whichever one is opened, and whether it is refused, comes from the API (GET
+// /spaces/{id}, GET /spaces/{id}/notes), never from this list.
 const SPACES0 = [
-  {
-    id: "spc-grid",
-    name: "Grid Operations",
-    owner: "Mara Lindqvist",
-    my_role: "owner",
-    access: true,
-    created_at: "14 Mar 2026",
-  },
+  { id: "spc-grid", name: "Grid Operations", owner: "Mara Lindqvist", created_at: "14 Mar 2026" },
   {
     id: "spc-onb",
     name: "Customer Onboarding",
     owner: "Priya Raghunathan",
-    my_role: "member",
-    access: true,
     created_at: "2 Jun 2026",
   },
-  {
-    id: "spc-fld",
-    name: "Field Safety",
-    owner: "Mara Lindqvist",
-    my_role: "owner",
-    access: true,
-    created_at: "1 Dec 2026",
-  },
-  {
-    id: "spc-leg",
-    name: "Legal and Compliance",
-    owner: "Priya Raghunathan",
-    my_role: null,
-    access: false,
-    linked: true,
-  },
-];
-
-const FOLDERS0 = [
-  { id: "f-run", space_id: "spc-grid", name: "Runbooks" },
-  { id: "f-inc", space_id: "spc-grid", name: "Incident reports" },
-  { id: "f-wk", space_id: "spc-grid", name: "Weekly meetings" },
-  { id: "f-arc", space_id: "spc-grid", name: "Archive 2025" },
-];
-
-const NOTES0 = [
-  {
-    id: "n-1",
-    space_id: "spc-grid",
-    folder_id: "f-run",
-    title: "Winter peak load runbook",
-    snippet:
-      "Load-shedding order, callout tree and the thresholds we hold between 16:00 and 19:00.",
-    tags: ["winter-peak", "substation"],
-    updated_at: "12 Dec 2026",
-    author: "Mara Lindqvist",
-  },
-  {
-    id: "n-2",
-    space_id: "spc-grid",
-    folder_id: "f-inc",
-    title: "Substation 14 trip: 9 Dec postmortem",
-    snippet:
-      "Breaker opened on a phase imbalance at 03:12. Timeline, root cause and the three fixes agreed.",
-    tags: ["incident", "substation"],
-    updated_at: "11 Dec 2026",
-    author: "Tomas Brauer",
-  },
-  {
-    id: "n-3",
-    space_id: "spc-grid",
-    folder_id: "f-wk",
-    title: "On-call handover, week 50",
-    snippet: "Open alarms passed to Aiko, plus the two feeders still on manual control.",
-    tags: ["handover"],
-    updated_at: "12 Dec 2026",
-    author: "Aiko Tanaka",
-  },
-  {
-    id: "n-4",
-    space_id: "spc-grid",
-    folder_id: "f-run",
-    title: "SCADA alarm thresholds, revised",
-    snippet: "New voltage bands after the November review. Replaces the table in the 2025 runbook.",
-    tags: ["substation"],
-    updated_at: "9 Dec 2026",
-    author: "Ruth Mbeki",
-  },
-  {
-    id: "n-5",
-    space_id: "spc-grid",
-    folder_id: "f-inc",
-    title: "Feeder 3B brownout review",
-    snippet:
-      "Draft write-up. Waiting on the meter data export before the customer summary goes out.",
-    tags: ["incident", "draft"],
-    updated_at: "8 Dec 2026",
-    author: "Jonas Kelleher",
-  },
-  {
-    id: "n-6",
-    space_id: "spc-grid",
-    folder_id: null,
-    title: "Contractor site access checklist",
-    snippet: "Badge, escort and permit steps for anyone entering a yard without a Northgrid pass.",
-    tags: ["draft"],
-    updated_at: "5 Dec 2026",
-    author: "Mara Lindqvist",
-  },
-  {
-    id: "n-7",
-    space_id: "spc-onb",
-    folder_id: null,
-    title: "Welcome pack copy, v3",
-    snippet: "Final wording for the first-bill explainer, signed off by the billing team.",
-    tags: ["draft"],
-    updated_at: "10 Dec 2026",
-    author: "Priya Raghunathan",
-  },
-  {
-    id: "n-8",
-    space_id: "spc-onb",
-    folder_id: null,
-    title: "Meter install scheduling rules",
-    snippet: "Which jobs need a two-hour window and who approves an out-of-area visit.",
-    tags: ["handover"],
-    updated_at: "7 Dec 2026",
-    author: "Sofie Dahl",
-  },
+  { id: "spc-fld", name: "Field Safety", owner: "Mara Lindqvist", created_at: "1 Dec 2026" },
+  { id: "spc-leg", name: "Legal and Compliance", owner: "Priya Raghunathan", linked: true },
 ];
 
 const MEMBERS0 = [
@@ -223,103 +113,123 @@ export default function Screen() {
 
   const [spaces, setSpaces] = React.useState(SPACES0);
   const [spaceId, setSpaceId] = React.useState("spc-grid");
-  const [notes, setNotes] = React.useState(NOTES0);
-  const [folders, setFolders] = React.useState(FOLDERS0);
   const [members, setMembers] = React.useState(MEMBERS0);
   const [tab, setTab] = React.useState("notes");
   const [folderId, setFolderId] = React.useState("all");
   const [tag, setTag] = React.useState(null);
-  const [newFolder, setNewFolder] = React.useState("");
-  const [folderError, setFolderError] = React.useState("");
   const [composing, setComposing] = React.useState(false);
   const [creatingSpace, setCreatingSpace] = React.useState(false);
   const [moving, setMoving] = React.useState(null);
   const [moveTo, setMoveTo] = React.useState(TOP_LEVEL);
   const [confirmNote, setConfirmNote] = React.useState(null);
   const [confirmMember, setConfirmMember] = React.useState(null);
-  const [loading, setLoading] = React.useState(false);
   const [flash, setFlash] = React.useState(null);
+  const [memberError, setMemberError] = React.useState("");
+  const [removeError, setRemoveError] = React.useState("");
+
+  // AC-012 / AC-013: access to a space, and its notes, is decided by the API, not by
+  // anything held locally. accessState starts "loading" on every space (and every
+  // mount), moves to "denied" when GET /spaces/{id} refuses the caller, or to
+  // "granted" with the caller's role (AC-013) once it succeeds.
+  const [accessState, setAccessState] = React.useState("loading");
+  const [accessMessage, setAccessMessage] = React.useState("");
+  const [spaceData, setSpaceData] = React.useState(null);
+  const [notesState, setNotesState] = React.useState("loading");
+  const [notes, setNotes] = React.useState([]);
 
   React.useEffect(() => {
-    setLoading(true);
-    const t = setTimeout(() => setLoading(false), 420);
-    return () => clearTimeout(t);
-  }, [spaceId]);
-
-  const space = spaces.find((s) => s.id === spaceId) || spaces[0];
-  const spaceFolders = folders.filter((f) => f.space_id === spaceId);
-  const spaceNotes = notes.filter((n) => n.space_id === spaceId);
-  const spaceMembers = members.filter((m) => m.space_id === spaceId);
-  const isOwner = space.my_role === "owner";
-  const allTags = Array.from(new Set(spaceNotes.flatMap((n) => n.tags)));
-  const folderName = (id) => (spaceFolders.find((f) => f.id === id) || {}).name || TOP_LEVEL;
-
-  const visible = spaceNotes.filter(
-    (n) =>
-      (folderId === "all" || n.folder_id === (folderId === "top" ? null : folderId)) &&
-      (!tag || n.tags.includes(tag)),
-  );
-
-  const openSpace = (id) => {
-    setSpaceId(id);
+    let cancelled = false;
+    setAccessState("loading");
+    setAccessMessage("");
+    setSpaceData(null);
+    setNotesState("loading");
+    setNotes([]);
     setFolderId("all");
     setTag(null);
     setComposing(false);
     setConfirmNote(null);
     setMoving(null);
-    setFlash(null);
-    setTab("notes");
-  };
 
-  const addFolder = (e) => {
-    e.preventDefault();
-    const name = newFolder.trim();
-    if (!name) {
-      setFolderError("Give the folder a name, for example Outage reports.");
-      return;
-    }
-    const id = "f-" + Date.now();
-    setFolders([...(spaceFolders.length ? folders : folders), { id, space_id: spaceId, name }]);
-    setNewFolder("");
-    setFolderError("");
-    setFolderId(id);
-    setFlash("Folder created: " + name + ".");
+    (async () => {
+      const { data, error, response } = await api.GET("/spaces/{id}", {
+        params: { path: { id: spaceId } },
+      });
+      if (cancelled) return;
+      if (error || !data) {
+        const status = response?.status;
+        setAccessState("denied");
+        setAccessMessage(
+          status === 404
+            ? "This space does not exist."
+            : "You are not a member of this space, so its folders, notes and attachments are not shown to you.",
+        );
+        return;
+      }
+      setSpaceData(data);
+      setAccessState("granted");
+
+      const notesRes = await api.GET("/spaces/{id}/notes", {
+        params: { path: { id: spaceId } },
+      });
+      if (cancelled) return;
+      if (notesRes.error || !notesRes.data) {
+        setNotesState("error");
+        return;
+      }
+      setNotes(notesRes.data.notes);
+      setNotesState("ready");
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [spaceId]);
+
+  const localSpace = spaces.find((s) => s.id === spaceId) || spaces[0];
+  const spaceName = spaceData?.name || localSpace.name;
+  const role = spaceData?.role || null;
+  const isOwner = role === "owner";
+  const spaceMembers = members.filter((m) => m.space_id === spaceId);
+  const allTags = Array.from(new Set(notes.flatMap((n) => n.tags || [])));
+  const spaceFolders = Array.from(new Set(notes.map((n) => n.folder).filter(Boolean)));
+
+  const visible = notes.filter(
+    (n) =>
+      (folderId === "all" || (folderId === "top" ? !n.folder : n.folder === folderId)) &&
+      (!tag || (n.tags || []).includes(tag)),
+  );
+
+  const openSpace = (id) => {
+    setSpaceId(id);
+    setTab("notes");
+    setFlash(null);
   };
 
   const addNote = (v) => {
-    const target = spaceFolders.find((f) => f.name === v.folder);
+    const folder = v.folder && v.folder !== TOP_LEVEL ? v.folder : null;
     const note = {
       id: "n-" + Date.now(),
-      space_id: spaceId,
-      folder_id: target ? target.id : null,
+      spaceId,
       title: v.title,
-      snippet: (v.content || "").slice(0, 110) || "No body yet.",
+      content: v.content || "",
+      folder,
       tags: (v.tags || "")
         .split(",")
         .map((t) => t.trim())
         .filter(Boolean),
-      updated_at: "14 Dec 2026",
-      author: VIEWER.display_name,
     };
     setNotes([note, ...notes]);
     setComposing(false);
     setFolderId("all");
     setTag(null);
-    setFlash("Note saved to " + (target ? target.name : TOP_LEVEL.toLowerCase()) + ".");
+    setFlash("Note saved to " + (folder || TOP_LEVEL.toLowerCase()) + ".");
   };
 
   const createSpace = (v) => {
     const id = "spc-" + Date.now();
     setSpaces([
       ...spaces,
-      {
-        id,
-        name: v.name,
-        owner: VIEWER.display_name,
-        my_role: "owner",
-        access: true,
-        created_at: "14 Dec 2026",
-      },
+      { id, name: v.name, owner: VIEWER.display_name, created_at: "14 Dec 2026" },
     ]);
     setMembers([
       ...members,
@@ -337,22 +247,67 @@ export default function Screen() {
     setFlash("Space created. You are its owner.");
   };
 
-  const addMember = (v) => {
-    setMembers([
-      ...members,
+  // AC-010: adding an authorised user makes them a member here and the space now
+  // appears in their own list of spaces (GET /spaces), handled server-side.
+  const addMember = async (v) => {
+    setMemberError("");
+    const { data, error, response } = await api.POST("/spaces/{id}/members", {
+      params: { path: { id: spaceId } },
+      body: { userId: String(v.user_id || "").trim() },
+    });
+    if (error || !data) {
+      const status = response?.status;
+      setMemberError(
+        status === 409
+          ? "That person is already a member of this space."
+          : status === 404
+            ? "No authorised user has that ID."
+            : status === 403
+              ? "Only this space's owner can add members."
+              : "Could not add that member. Try again.",
+      );
+      return;
+    }
+    setMembers((prev) => [
+      ...prev,
       {
-        id: "m-" + Date.now(),
-        space_id: spaceId,
-        display_name: v.email
+        id: data.userId,
+        space_id: data.spaceId,
+        display_name: data.email
           .split("@")[0]
           .replace(/[._]/g, " ")
           .replace(/\b\w/g, (c) => c.toUpperCase()),
-        email: v.email,
-        space_role: v.space_role || "Member",
+        email: data.email,
+        space_role: data.role === "owner" ? "Owner" : "Member",
         created_at: "14 Dec 2026",
       },
     ]);
-    setFlash(v.email + " can now open this space.");
+    setFlash(data.email + " can now open this space.");
+  };
+
+  // AC-011: removing a member revokes their access to the space and its notes, and
+  // the space stops appearing in their list of spaces, handled server-side.
+  const removeMember = async () => {
+    const target = confirmMember;
+    if (!target) return;
+    setRemoveError("");
+    const { error, response } = await api.DELETE("/spaces/{id}/members/{user_id}", {
+      params: { path: { id: spaceId, user_id: target.id } },
+    });
+    if (error) {
+      const status = response?.status;
+      setRemoveError(
+        status === 404
+          ? "This person is not a member of this space."
+          : status === 403
+            ? "Only this space's owner can remove members."
+            : "Could not remove that member. Try again.",
+      );
+      return;
+    }
+    setMembers((prev) => prev.filter((m) => m.id !== target.id));
+    setFlash(target.display_name + " removed from " + spaceName + ".");
+    setConfirmMember(null);
   };
 
   const btnPrimary = {
@@ -379,9 +334,9 @@ export default function Screen() {
   const noteItems = visible.map((n) => ({
     id: n.id,
     title: n.title,
-    subtitle: n.snippet,
-    meta: "Edited " + n.updated_at + " by " + n.author,
-    badge: folderName(n.folder_id),
+    subtitle: (n.content || "").slice(0, 110) || "No body yet.",
+    meta: (n.tags || []).length ? n.tags.map((t) => "#" + t).join(" ") : "No tags",
+    badge: n.folder || TOP_LEVEL,
   }));
 
   return (
@@ -401,15 +356,17 @@ export default function Screen() {
               className="leading-[0.95] tracking-tight"
               style={{ fontFamily: brand.fontHeading, fontSize: "clamp(38px,7vw,68px)" }}
             >
-              {space.name}
+              {spaceName}
             </h1>
             <p className="mt-3 text-sm" style={{ ...mono, color: brand.neutralColor }}>
-              {space.access
-                ? `${spaceNotes.length} notes  /  ${spaceFolders.length} folders  /  ${spaceMembers.length} members  /  owner ${space.owner}`
-                : "Closed space. Membership held by its owner."}
+              {accessState === "granted"
+                ? `${notes.length} notes  /  ${spaceFolders.length} folders  /  ${spaceMembers.length} members  /  your role ${role}`
+                : accessState === "loading"
+                  ? "Loading this space…"
+                  : "Closed space. Membership held by its owner."}
             </p>
           </div>
-          {space.access && (
+          {accessState === "granted" && (
             <Button
               className={"h-12 px-6 text-base font-semibold " + focus}
               style={btnPrimary}
@@ -545,25 +502,22 @@ export default function Screen() {
           </div>
         )}
 
-        {!space.access ? (
+        {accessState === "loading" ? (
+          <section className="slab mt-8 p-6 sm:p-10" style={lift} aria-busy="true">
+            <p className="text-sm" style={mono}>
+              Checking your access to this space…
+            </p>
+          </section>
+        ) : accessState === "denied" ? (
           <section className="slab mt-8 p-6 sm:p-10" style={lift} aria-labelledby="denied">
             <AlertCircle className="h-8 w-8" aria-hidden="true" />
             <h2 id="denied" className="mt-4 text-3xl" style={{ fontFamily: brand.fontHeading }}>
               This space is not open to you
             </h2>
             <p className="mt-3 max-w-xl text-sm leading-6" style={mono}>
-              Only members of Legal and Compliance can see its folders, notes and attachments, so
-              nothing from it is shown here. Priya Raghunathan owns the space and can add you as a
-              member.
+              {accessMessage} Ask its owner to add you as a member.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Button
-                className={"h-11 px-5 text-sm font-semibold " + focus}
-                style={btnPrimary}
-                onClick={() => openSpace("spc-grid")}
-              >
-                Back to Grid Operations
-              </Button>
               <Button
                 className={"h-11 px-5 text-sm " + focus}
                 style={btnPlain}
@@ -601,14 +555,13 @@ export default function Screen() {
                       {[
                         { id: "all", name: "All notes" },
                         { id: "top", name: TOP_LEVEL },
-                        ...spaceFolders,
+                        ...spaceFolders.map((f) => ({ id: f, name: f })),
                       ].map((f) => {
                         const count =
                           f.id === "all"
-                            ? spaceNotes.length
-                            : spaceNotes.filter(
-                                (n) => n.folder_id === (f.id === "top" ? null : f.id),
-                              ).length;
+                            ? notes.length
+                            : notes.filter((n) => (f.id === "top" ? !n.folder : n.folder === f.id))
+                                .length;
                         const on = folderId === f.id;
                         return (
                           <li key={f.id}>
@@ -634,41 +587,6 @@ export default function Screen() {
                         );
                       })}
                     </ul>
-                    <form className="mt-5" onSubmit={addFolder} noValidate>
-                      <Label htmlFor="folder-name" className="text-sm font-semibold">
-                        New folder
-                      </Label>
-                      <Input
-                        id="folder-name"
-                        value={newFolder}
-                        placeholder="Outage reports"
-                        className={"mt-2 h-11 " + focus}
-                        style={{ ...mono, ...hard }}
-                        aria-invalid={folderError ? "true" : undefined}
-                        aria-describedby={folderError ? "folder-err" : undefined}
-                        onChange={(e) => {
-                          setNewFolder(e.target.value);
-                          if (folderError) setFolderError("");
-                        }}
-                      />
-                      {folderError && (
-                        <p
-                          id="folder-err"
-                          className="mt-2 flex items-start gap-2 text-sm"
-                          style={mono}
-                        >
-                          <AlertCircle className="mt-[2px] h-4 w-4 shrink-0" aria-hidden="true" />
-                          {folderError}
-                        </p>
-                      )}
-                      <Button
-                        type="submit"
-                        className={"mt-3 h-11 w-full text-sm " + focus}
-                        style={btnPlain}
-                      >
-                        Add folder
-                      </Button>
-                    </form>
                   </section>
 
                   <section aria-labelledby="tags-h">
@@ -713,7 +631,7 @@ export default function Screen() {
                         className="text-2xl"
                         style={{ fontFamily: brand.fontHeading }}
                       >
-                        New note in {space.name}
+                        New note in {spaceName}
                       </h2>
                       <p className="mt-1 text-sm" style={{ ...mono, color: brand.neutralColor }}>
                         Headings, bold and lists are kept when the note is saved. Members of this
@@ -732,7 +650,7 @@ export default function Screen() {
                               key: "folder",
                               label: "Folder",
                               type: "select",
-                              options: [TOP_LEVEL, ...spaceFolders.map((f) => f.name)],
+                              options: [TOP_LEVEL, ...spaceFolders],
                             },
                             {
                               key: "tags",
@@ -785,7 +703,7 @@ export default function Screen() {
                           value={moveTo}
                           onChange={(e) => setMoveTo(e.target.value)}
                         >
-                          {[TOP_LEVEL, ...spaceFolders.map((f) => f.name)].map((n) => (
+                          {[TOP_LEVEL, ...spaceFolders].map((n) => (
                             <option key={n} value={n}>
                               {n}
                             </option>
@@ -797,12 +715,8 @@ export default function Screen() {
                           className={"h-11 px-5 text-sm font-semibold " + focus}
                           style={btnPrimary}
                           onClick={() => {
-                            const t = spaceFolders.find((f) => f.name === moveTo);
-                            setNotes(
-                              notes.map((n) =>
-                                n.id === moving.id ? { ...n, folder_id: t ? t.id : null } : n,
-                              ),
-                            );
+                            const folder = moveTo !== TOP_LEVEL ? moveTo : null;
+                            setNotes(notes.map((n) => (n.id === moving.id ? { ...n, folder } : n)));
                             setFlash(
                               "“" + moving.title + "” moved to " + moveTo.toLowerCase() + ".",
                             );
@@ -835,7 +749,7 @@ export default function Screen() {
                         Delete “{confirmNote.title}”?
                       </h2>
                       <p className="mt-2 max-w-xl text-sm leading-6" style={mono}>
-                        It leaves {space.name} for every member, with its tags and attachments. This
+                        It leaves {spaceName} for every member, with its tags and attachments. This
                         cannot be undone.
                       </p>
                       <div className="mt-5 flex flex-wrap gap-3">
@@ -883,18 +797,32 @@ export default function Screen() {
                           ? "All notes"
                           : folderId === "top"
                             ? TOP_LEVEL
-                            : folderName(folderId)}
+                            : folderId}
                       </h2>
                       <p className="text-sm" style={{ ...mono, color: brand.neutralColor }}>
                         {visible.length} shown{tag ? " · tagged #" + tag : ""}
                       </p>
                     </div>
                     <div className="mt-4 p-4 sm:p-5" style={lift}>
-                      {loading ? (
+                      {notesState === "loading" ? (
                         <DataList items={[]} state="loading" />
-                      ) : spaceNotes.length === 0 ? (
+                      ) : notesState === "error" ? (
                         <Empty
-                          title={"Nothing written in " + space.name + " yet"}
+                          title="Could not load the notes of this space"
+                          description="Something went wrong reaching the server. Try again."
+                          action={
+                            <Button
+                              className={"h-11 px-5 text-sm " + focus}
+                              style={btnPlain}
+                              onClick={() => openSpace(spaceId)}
+                            >
+                              Try again
+                            </Button>
+                          }
+                        />
+                      ) : notes.length === 0 ? (
+                        <Empty
+                          title={"Nothing written in " + spaceName + " yet"}
                           description={
                             "Notes here stay inside this space, readable only by its " +
                             spaceMembers.length +
@@ -917,7 +845,7 @@ export default function Screen() {
                           title="No notes match this view"
                           description={
                             "Nothing in " +
-                            (folderId === "all" ? "this space" : folderName(folderId)) +
+                            (folderId === "all" ? "this space" : folderId) +
                             (tag ? " carries the tag #" + tag : "") +
                             " right now."
                           }
@@ -945,7 +873,7 @@ export default function Screen() {
                           onAction={(key, item) => {
                             const note = notes.find((n) => n.id === item.id);
                             if (key === "move") {
-                              setMoveTo(folderName(note.folder_id));
+                              setMoveTo(note.folder || TOP_LEVEL);
                               setMoving(note);
                               setConfirmNote(null);
                             } else {
@@ -965,7 +893,7 @@ export default function Screen() {
               <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_340px]">
                 <section aria-labelledby="members-h">
                   <h2 id="members-h" className="text-2xl" style={{ fontFamily: brand.fontHeading }}>
-                    Who can open {space.name}
+                    Who can open {spaceName}
                   </h2>
                   <p className="mt-2 text-sm" style={{ ...mono, color: brand.neutralColor }}>
                     Everyone listed here can read and edit the notes in this space. Nobody else can.
@@ -998,9 +926,19 @@ export default function Screen() {
                         Remove {confirmMember.display_name}?
                       </h3>
                       <p className="mt-2 text-sm leading-6" style={mono}>
-                        {space.name} disappears from their space list and they lose access to every
+                        {spaceName} disappears from their space list and they lose access to every
                         note and attachment in it.
                       </p>
+                      {removeError && (
+                        <p
+                          role="alert"
+                          className="mt-3 flex items-start gap-2 text-sm leading-6"
+                          style={mono}
+                        >
+                          <AlertCircle className="mt-[2px] h-4 w-4 shrink-0" aria-hidden="true" />
+                          {removeError}
+                        </p>
+                      )}
                       <div className="mt-5 flex flex-wrap gap-3">
                         <Button
                           autoFocus
@@ -1011,13 +949,7 @@ export default function Screen() {
                             border: `3px solid ${brand.backgroundColor}`,
                             borderRadius: 0,
                           }}
-                          onClick={() => {
-                            setMembers(members.filter((m) => m.id !== confirmMember.id));
-                            setFlash(
-                              confirmMember.display_name + " removed from " + space.name + ".",
-                            );
-                            setConfirmMember(null);
-                          }}
+                          onClick={removeMember}
                         >
                           Remove member
                         </Button>
@@ -1029,7 +961,10 @@ export default function Screen() {
                             border: `3px solid ${brand.backgroundColor}`,
                             borderRadius: 0,
                           }}
-                          onClick={() => setConfirmMember(null)}
+                          onClick={() => {
+                            setRemoveError("");
+                            setConfirmMember(null);
+                          }}
                         >
                           Cancel
                         </Button>
@@ -1045,28 +980,29 @@ export default function Screen() {
                         Add a member
                       </h2>
                       <p className="mt-1 text-sm" style={{ ...mono, color: brand.neutralColor }}>
-                        Use the person's Northgrid work address. They see the space the next time
-                        they sign in.
+                        Use the person's user ID. They see the space the next time they sign in.
                       </p>
+                      {memberError && (
+                        <p
+                          role="alert"
+                          className="mt-3 flex items-start gap-2 text-sm"
+                          style={mono}
+                        >
+                          <AlertCircle className="mt-[2px] h-4 w-4 shrink-0" aria-hidden="true" />
+                          {memberError}
+                        </p>
+                      )}
                       <div className="mt-4">
                         <DataForm
                           fields={[
                             {
-                              key: "email",
-                              label: "Work email",
-                              type: "email",
+                              key: "user_id",
+                              label: "User ID",
                               required: true,
-                              placeholder: "name@northgrid.co",
-                            },
-                            {
-                              key: "space_role",
-                              label: "Role in this space",
-                              type: "select",
-                              options: ["Member", "Owner"],
+                              placeholder: "usr_f82a61",
                             },
                           ]}
                           submitLabel="Add to space"
-                          successMessage="Added to this space."
                           onSubmit={addMember}
                         />
                       </div>
@@ -1086,9 +1022,9 @@ export default function Screen() {
                         You can read, not invite
                       </h2>
                       <p className="mt-2 text-sm leading-6" style={mono}>
-                        You are a member of {space.name}, so membership changes sit with its owner,{" "}
-                        {space.owner}. Ask them to add or remove someone. Role changes across the
-                        whole application are handled by an administrator.
+                        You are a member of {spaceName}, so membership changes sit with its owner.
+                        Ask them to add or remove someone. Role changes across the whole application
+                        are handled by an administrator.
                       </p>
                       <Button
                         className={"mt-5 h-11 px-4 text-sm " + focus}
