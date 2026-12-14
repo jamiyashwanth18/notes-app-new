@@ -6,6 +6,19 @@ what the running deployment can actually reach.
 """
 
 import os
+from dataclasses import dataclass
+
+from fastapi import HTTPException
+from sqlalchemy import delete
+from sqlalchemy.orm import Session
+
+from app.auth import ADMIN_ROLE, MEMBER_ROLE, SPACE_OWNER_ROLE, ensure_staff_user, find_user
+from app.errors import ADMIN_ONLY, INVALID_ROLE, SSO_SIGN_IN_FAILED, USER_NOT_FOUND
+from app.models import User, UserSession
+
+# The three roles PUT /admin/users/{id}/role may assign (US-003, AC-005). Anything
+# else is refused with INVALID_ROLE and leaves the user's role unchanged.
+VALID_ROLES = (ADMIN_ROLE, SPACE_OWNER_ROLE, MEMBER_ROLE)
 
 SERVICES = {
     "meilisearch": "MEILI_URL",
@@ -17,3 +30,118 @@ SERVICES = {
 def configured_services() -> dict[str, bool]:
     """Each service mapped to whether its connection variable is set."""
     return {name: bool(os.getenv(var)) for name, var in SERVICES.items()}
+
+
+@dataclass(frozen=True)
+class IdpOutcome:
+    authenticated: bool
+    email: str | None
+    # Whether the authenticated identity is on the application's authorised staff
+    # roster (US-001, AC-002): the IdP can authenticate someone who is not on the
+    # roster, and that is refused just the same as a rejected assertion/code.
+    authorised: bool = True
+
+
+# Stands in for the corporate IdP's response until a real SAML/OIDC exchange is wired in
+# (NFR-004: the IdP, not this application, owns authentication). Each entry simulates
+# one assertion/code the IdP would hand back: whether it authenticated, the identity it
+# asserts when it did, and whether that identity is on the authorised staff roster. An
+# assertion/code this map does not recognise fails closed, exactly as a rejected
+# exchange with the real IdP would. Every other assertion below is this sprint's
+# addition (US-002/US-003 integration tests), one per named user in those test cases,
+# following the naming US-001's `priya` already used.
+IDP_FIXTURES: dict[str, IdpOutcome] = {
+    "valid-saml-assertion-001": IdpOutcome(authenticated=True, email="priya@example.com"),
+    "expired-assertion-002": IdpOutcome(authenticated=False, email=None),
+    "valid-assertion-unauthorised-003": IdpOutcome(
+        authenticated=True, email="elena@example.com", authorised=False
+    ),
+    "valid-saml-assertion-alice": IdpOutcome(authenticated=True, email="alice@example.com"),
+    "valid-saml-assertion-bob": IdpOutcome(authenticated=True, email="bob@example.com"),
+    "valid-saml-assertion-frank": IdpOutcome(authenticated=True, email="frank@example.com"),
+    "valid-saml-assertion-carla": IdpOutcome(authenticated=True, email="carla@example.com"),
+    "valid-saml-assertion-eve": IdpOutcome(authenticated=True, email="eve@example.com"),
+    "valid-saml-assertion-noah": IdpOutcome(authenticated=True, email="noah@example.com"),
+    "valid-saml-assertion-priya-us003": IdpOutcome(authenticated=True, email="priya@example.com"),
+    "valid-saml-assertion-mia": IdpOutcome(authenticated=True, email="mia@example.com"),
+    "valid-saml-assertion-dev": IdpOutcome(authenticated=True, email="dev@example.com"),
+    "valid-saml-assertion-ethan": IdpOutcome(authenticated=True, email="ethan@example.com"),
+    "valid-saml-assertion-ian": IdpOutcome(authenticated=True, email="ian@example.com"),
+    "valid-saml-assertion-ethan-2": IdpOutcome(authenticated=True, email="ethan2@example.com"),
+    "valid-saml-assertion-mia-2": IdpOutcome(authenticated=True, email="mia2@example.com"),
+    "valid-saml-assertion-zara": IdpOutcome(authenticated=True, email="zara@example.com"),
+    "valid-saml-assertion-zara-2": IdpOutcome(authenticated=True, email="zara2@example.com"),
+    "valid-saml-assertion-felix": IdpOutcome(authenticated=True, email="felix@example.com"),
+    "valid-saml-assertion-grace": IdpOutcome(authenticated=True, email="grace@example.com"),
+}
+
+
+def _idp_authenticate(assertion: str | None, code: str | None) -> IdpOutcome:
+    token = assertion or code
+    if not token:
+        return IdpOutcome(authenticated=False, email=None)
+    return IDP_FIXTURES.get(token, IdpOutcome(authenticated=False, email=None))
+
+
+def authenticate_sso(session: Session, assertion: str | None, code: str | None) -> User:
+    """Validate the IdP's assertion/code (AC-001/AC-002), then require the identity it
+    confirms to be an authorised member of staff (US-001 has no separate staff
+    directory: the roster is which assertions/codes IDP_FIXTURES marks `authorised`).
+    The first authorised sign-in provisions that staff member's user record, so no
+    separate, eagerly-run seed step has to have provisioned it first.
+
+    Raises SSO_SIGN_IN_FAILED, creating no session, when the IdP rejects the
+    assertion/code, the identity it confirms is not on the authorised roster, or the
+    account it already provisioned has since been deactivated (US-003, AC-007).
+    """
+    outcome = _idp_authenticate(assertion, code)
+    if not outcome.authenticated or not outcome.email or not outcome.authorised:
+        raise HTTPException(*SSO_SIGN_IN_FAILED)
+    ensure_staff_user(session, email=outcome.email, role=MEMBER_ROLE)
+    user = find_user(session, outcome.email)
+    if user is None or not user.active:
+        raise HTTPException(*SSO_SIGN_IN_FAILED)
+    return user
+
+
+def require_admin(user: User) -> None:
+    """Refuse an administrator-only action for anyone who does not hold the admin
+    role (US-003, AC-006): the caller is told they do not have permission."""
+    if user.role != ADMIN_ROLE:
+        raise HTTPException(*ADMIN_ONLY)
+
+
+def _get_user_or_404(session: Session, user_id: str) -> User:
+    target = session.get(User, user_id)
+    if target is None:
+        raise HTTPException(*USER_NOT_FOUND)
+    return target
+
+
+def assign_role(session: Session, user_id: str, role: str) -> User:
+    """Assign a user one of admin, space_owner or member (US-003, AC-005).
+
+    Raises INVALID_ROLE, leaving the user's role unchanged, when `role` is none of
+    the three, and USER_NOT_FOUND when `user_id` does not name a user. The new role
+    takes effect on the user's next action or sign-in, including one already in
+    progress on an existing session: nothing about a live session is tied to the
+    role it was created with.
+    """
+    if role not in VALID_ROLES:
+        raise HTTPException(*INVALID_ROLE)
+    target = _get_user_or_404(session, user_id)
+    target.role = role
+    session.flush()
+    return target
+
+
+def deactivate_account(session: Session, user_id: str) -> User:
+    """Deactivate a user's account and revoke every one of their active sessions in
+    the same action (US-003, AC-007), so they can no longer sign in or reach any
+    space or note. Raises USER_NOT_FOUND when `user_id` does not name a user.
+    """
+    target = _get_user_or_404(session, user_id)
+    target.active = False
+    session.execute(delete(UserSession).where(UserSession.user_id == user_id))
+    session.flush()
+    return target

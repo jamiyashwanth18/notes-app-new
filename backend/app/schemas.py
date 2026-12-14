@@ -30,3 +30,59 @@ class UserRead(ApiModel):
     id: str
     email: str
     role: str
+
+
+class SsoCallbackResponse(ApiModel):
+    """What GET /auth/sso/callback returns once the IdP's assertion/code is validated and
+    a server-side session has been created: an opaque bearer token for that session."""
+
+    token: str
+
+
+class CurrentUserResponse(ApiModel):
+    """What GET /me returns: the signed-in user's identity, global role, and whether
+    their account is still active (US-003, AC-007): once an administrator deactivates
+    the account, this turns false and their session can no longer resolve at all."""
+
+    id: str
+    email: str
+    role: str
+    active: bool = True
+
+
+class LogoutResponse(ApiModel):
+    """What POST /auth/logout returns once the current session has been revoked
+    server-side (US-002, AC-003): the caller's bearer token no longer resolves to a
+    live session, so any further protected request with it is rejected."""
+
+    revoked: bool = True
+
+
+class RoleAssignmentRequest(ApiModel):
+    """What PUT /admin/users/{id}/role takes: the role an administrator assigns a user
+    (US-003, AC-005). Must be one of "admin", "space_owner" or "member"; anything else
+    is refused with INVALID_ROLE (AC-005) and leaves the user's role unchanged."""
+
+    role: str
+
+
+class UserRoleResponse(ApiModel):
+    """What PUT /admin/users/{id}/role returns: the user's identity and their role as
+    it stands once the assignment is applied (US-003, AC-005). The new role takes
+    effect on the user's next action or sign-in, including one already in progress on
+    an existing session."""
+
+    id: str
+    email: str
+    role: str
+
+
+class DeactivateUserResponse(ApiModel):
+    """What POST /admin/users/{id}/deactivate returns once an administrator deactivates
+    a user (US-003, AC-007): the user's identity and that their account is no longer
+    active. All of that user's sessions are revoked immediately, so they can no longer
+    sign in or reach any space or note until an administrator reactivates them."""
+
+    id: str
+    email: str
+    active: bool = False

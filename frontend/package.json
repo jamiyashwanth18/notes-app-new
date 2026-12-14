@@ -19,6 +19,8 @@
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
     "@tanstack/react-table": "^8.21.0",
+    "@tiptap/react": "*",
+    "@tiptap/starter-kit": "*",
     "openapi-fetch": "^0.17.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
