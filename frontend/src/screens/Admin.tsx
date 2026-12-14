@@ -6,6 +6,7 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { api } from "@/api/client";
 
 const {
   Button,
@@ -29,7 +30,7 @@ const { Check } = Icons;
 
 const ROLES = [
   { value: "admin", label: "Admin", note: "Manages people, roles and the security posture" },
-  { value: "space owner", label: "Space owner", note: "Owns spaces and controls their membership" },
+  { value: "space_owner", label: "Space owner", note: "Owns spaces and controls their membership" },
   { value: "member", label: "Member", note: "Reads and edits notes in spaces they belong to" },
 ];
 
@@ -56,7 +57,7 @@ const PEOPLE = [
     id: "u-3",
     display_name: "Aisha Rahman",
     email: "aisha.rahman@nordkraft.example",
-    role: "space owner",
+    role: "space_owner",
     is_active: true,
     last_seen: "Yesterday, 17:48",
   },
@@ -64,7 +65,7 @@ const PEOPLE = [
     id: "u-4",
     display_name: "Dawid Lewandowski",
     email: "dawid.lewandowski@nordkraft.example",
-    role: "space owner",
+    role: "space_owner",
     is_active: true,
     last_seen: "11 Dec 2026, 14:20",
   },
@@ -96,7 +97,7 @@ const PEOPLE = [
     id: "u-8",
     display_name: "Rafael Santos",
     email: "rafael.santos@nordkraft.example",
-    role: "space owner",
+    role: "space_owner",
     is_active: false,
     last_seen: "28 Nov 2026, 16:39",
   },
@@ -228,41 +229,72 @@ export default function Screen() {
     setPending({ kind: "role", person, next });
   };
 
-  const apply = () => {
+  // Wording for the permission-denied and other failures the admin endpoints may
+  // return (AC-006: a member holding no admin rights is refused and told so).
+  const messageFor = (status) => {
+    if (status === 403) return "You do not have permission to perform this action.";
+    if (status === 404) return "User not found.";
+    if (status === 422) return "role must be one of admin, space_owner, or member.";
+    return "Something went wrong saving that change. Try again.";
+  };
+
+  const clearDraftFor = (id) =>
+    setDraft((d) => {
+      const n = { ...d };
+      delete n[id];
+      return n;
+    });
+
+  const apply = async () => {
     const p = pending;
     setPending(null);
+    setRowError(null);
+    setFlash("");
     setSavingId(p.person.id);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      setPeople((list) =>
-        list.map((x) => {
-          if (x.id !== p.person.id) return x;
-          return p.kind === "role"
-            ? { ...x, role: p.next }
-            : { ...x, is_active: p.kind === "reactivate" };
-        }),
-      );
-      setSavingId(null);
-      setDraft((d) => {
-        const n = { ...d };
-        delete n[p.person.id];
-        return n;
+
+    if (p.kind === "role") {
+      const { data, error, response } = await api.PUT("/admin/users/{id}/role", {
+        params: { path: { id: p.person.id } },
+        body: { role: p.next },
       });
-      if (p.kind === "role")
-        setFlash(
-          p.person.display_name +
-            " is now " +
-            (p.next === "admin" ? "an admin" : "a " + p.next) +
-            ". The new role applies on their next action.",
-        );
-      if (p.kind === "deactivate")
-        setFlash(
-          p.person.display_name +
-            " was deactivated. Their sessions have ended and they can no longer open any space.",
-        );
-      if (p.kind === "reactivate")
-        setFlash(p.person.display_name + " can sign in again through corporate SSO.");
-    }, 700);
+      setSavingId(null);
+      if (error || !data) {
+        setRowError({ id: p.person.id, message: messageFor(response?.status) });
+        clearDraftFor(p.person.id);
+        return;
+      }
+      setPeople((list) => list.map((x) => (x.id === p.person.id ? { ...x, role: data.role } : x)));
+      clearDraftFor(p.person.id);
+      setFlash(
+        p.person.display_name +
+          " is now " +
+          (data.role === "admin" ? "an admin" : "a " + labelFor(data.role).toLowerCase()) +
+          ". The new role applies on their next action or sign-in.",
+      );
+      return;
+    }
+
+    if (p.kind === "deactivate") {
+      const { error, response } = await api.POST("/admin/users/{id}/deactivate", {
+        params: { path: { id: p.person.id } },
+      });
+      setSavingId(null);
+      if (error) {
+        setRowError({ id: p.person.id, message: messageFor(response?.status) });
+        return;
+      }
+      setPeople((list) => list.map((x) => (x.id === p.person.id ? { ...x, is_active: false } : x)));
+      setFlash(
+        p.person.display_name +
+          " was deactivated. Their sessions have ended and they can no longer open any space.",
+      );
+      return;
+    }
+
+    // Reactivation has no endpoint in this story: reflected here only, not saved.
+    setSavingId(null);
+    setPeople((list) => list.map((x) => (x.id === p.person.id ? { ...x, is_active: true } : x)));
+    setFlash(p.person.display_name + " can sign in again through corporate SSO.");
   };
 
   const reload = () => {

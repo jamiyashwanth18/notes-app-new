@@ -222,6 +222,123 @@
         ]
       }
     },
+    "/admin/users/{id}/role": {
+      "put": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Assign User Role",
+        "description": "Assign a user the admin, space_owner or member role (AC-005).\n\nFails with ADMIN_ONLY when the caller is not an administrator (AC-006), with\nINVALID_ROLE when `body.role` is none of the three, and with USER_NOT_FOUND when\n{id} does not name a user.",
+        "operationId": "assign_user_role_admin_users__id__role_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleAssignmentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRoleResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You do not have permission to perform this action."
+          },
+          "422": {
+            "description": "role must be one of admin, space_owner, or member."
+          },
+          "404": {
+            "description": "User not found."
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/deactivate": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Deactivate User",
+        "description": "Deactivate a user's account, revoking their active sessions immediately so they\ncan no longer sign in or reach any space or note (AC-007).\n\nFails with ADMIN_ONLY when the caller is not an administrator (AC-006) and with\nUSER_NOT_FOUND when {id} does not name a user.",
+        "operationId": "deactivate_user_admin_users__id__deactivate_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeactivateUserResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "You do not have permission to perform this action."
+          },
+          "404": {
+            "description": "User not found."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -281,6 +398,11 @@
           "role": {
             "type": "string",
             "title": "Role"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "default": true
           }
         },
         "type": "object",
@@ -290,7 +412,31 @@
           "role"
         ],
         "title": "CurrentUserResponse",
-        "description": "What GET /me returns: the signed-in user's identity and global role."
+        "description": "What GET /me returns: the signed-in user's identity, global role, and whether\ntheir account is still active (US-003, AC-007): once an administrator deactivates\nthe account, this turns false and their session can no longer resolve at all."
+      },
+      "DeactivateUserResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email"
+        ],
+        "title": "DeactivateUserResponse",
+        "description": "What POST /admin/users/{id}/deactivate returns once an administrator deactivates\na user (US-003, AC-007): the user's identity and that their account is no longer\nactive. All of that user's sessions are revoked immediately, so they can no longer\nsign in or reach any space or note until an administrator reactivates them."
       },
       "HTTPValidationError": {
         "properties": {
@@ -348,6 +494,20 @@
         "title": "LogoutResponse",
         "description": "What POST /auth/logout returns once the current session has been revoked\nserver-side (US-002, AC-003): the caller's bearer token no longer resolves to a\nlive session, so any further protected request with it is rejected."
       },
+      "RoleAssignmentRequest": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "title": "RoleAssignmentRequest",
+        "description": "What PUT /admin/users/{id}/role takes: the role an administrator assigns a user\n(US-003, AC-005). Must be one of \"admin\", \"space_owner\" or \"member\"; anything else\nis refused with INVALID_ROLE (AC-005) and leaves the user's role unchanged."
+      },
       "SsoCallbackResponse": {
         "properties": {
           "token": {
@@ -361,6 +521,30 @@
         ],
         "title": "SsoCallbackResponse",
         "description": "What GET /auth/sso/callback returns once the IdP's assertion/code is validated and\na server-side session has been created: an opaque bearer token for that session."
+      },
+      "UserRoleResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "role"
+        ],
+        "title": "UserRoleResponse",
+        "description": "What PUT /admin/users/{id}/role returns: the user's identity and their role as\nit stands once the assignment is applied (US-003, AC-005). The new role takes\neffect on the user's next action or sign-in, including one already in progress on\nan existing session."
       },
       "ValidationError": {
         "properties": {

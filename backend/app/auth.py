@@ -31,6 +31,10 @@ from app.models import User, UserSession
 
 ADMIN_ROLE = "admin"
 USER_ROLE = "user"
+# The three roles US-003 assigns through PUT /admin/users/{id}/role (AC-005): every
+# user holds exactly one. ADMIN_ROLE above is also one of them.
+SPACE_OWNER_ROLE = "space_owner"
+MEMBER_ROLE = "member"
 TOKEN_LIFETIME = timedelta(hours=12)
 # How long an SSO session (app/models.py's UserSession) survives without a request that
 # uses it (AC-004). Each successful resolution slides this window forward from "now", so
@@ -146,7 +150,7 @@ def current_user(
     except (jwt.PyJWTError, KeyError, TypeError, ValueError):
         raise _refused() from None
     user = session.get(User, key)
-    if user is None:
+    if user is None or not user.active:
         raise _refused()
     return user
 
@@ -193,7 +197,7 @@ def resolve_sso_session(session: Session, token: str) -> User | None:
     if expires_at < now:
         return None
     user = session.get(User, row.user_id)
-    if user is None:
+    if user is None or not user.active:
         return None
     row.expires_at = now + SSO_SESSION_LIFETIME
     session.flush()

@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -17,6 +17,13 @@ class User(Base):
     # password (NFR-004). Only the scaffold's test-kit users (app/auth.py) set one.
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     role: Mapped[str] = mapped_column(String(50), nullable=False)
+    # Whether the account can sign in or be used at all (US-003, AC-007). An
+    # administrator deactivating a user sets this false and revokes every one of
+    # their sessions in the same action, so they can no longer sign in or reach any
+    # space or note.
+    active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
 
 
 class UserSession(Base):

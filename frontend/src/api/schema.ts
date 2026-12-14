@@ -125,6 +125,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/users/{id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Assign User Role
+         * @description Assign a user the admin, space_owner or member role (AC-005).
+         *
+         *     Fails with ADMIN_ONLY when the caller is not an administrator (AC-006), with
+         *     INVALID_ROLE when `body.role` is none of the three, and with USER_NOT_FOUND when
+         *     {id} does not name a user.
+         */
+        put: operations["assign_user_role_admin_users__id__role_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate User
+         * @description Deactivate a user's account, revoking their active sessions immediately so they
+         *     can no longer sign in or reach any space or note (AC-007).
+         *
+         *     Fails with ADMIN_ONLY when the caller is not an administrator (AC-006) and with
+         *     USER_NOT_FOUND when {id} does not name a user.
+         */
+        post: operations["deactivate_user_admin_users__id__deactivate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -160,7 +208,9 @@ export interface components {
         };
         /**
          * CurrentUserResponse
-         * @description What GET /me returns: the signed-in user's identity and global role.
+         * @description What GET /me returns: the signed-in user's identity, global role, and whether
+         *     their account is still active (US-003, AC-007): once an administrator deactivates
+         *     the account, this turns false and their session can no longer resolve at all.
          */
         CurrentUserResponse: {
             /** Id */
@@ -169,6 +219,29 @@ export interface components {
             email: string;
             /** Role */
             role: string;
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+        };
+        /**
+         * DeactivateUserResponse
+         * @description What POST /admin/users/{id}/deactivate returns once an administrator deactivates
+         *     a user (US-003, AC-007): the user's identity and that their account is no longer
+         *     active. All of that user's sessions are revoked immediately, so they can no longer
+         *     sign in or reach any space or note until an administrator reactivates them.
+         */
+        DeactivateUserResponse: {
+            /** Id */
+            id: string;
+            /** Email */
+            email: string;
+            /**
+             * Active
+             * @default false
+             */
+            active: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -201,6 +274,16 @@ export interface components {
             revoked: boolean;
         };
         /**
+         * RoleAssignmentRequest
+         * @description What PUT /admin/users/{id}/role takes: the role an administrator assigns a user
+         *     (US-003, AC-005). Must be one of "admin", "space_owner" or "member"; anything else
+         *     is refused with INVALID_ROLE (AC-005) and leaves the user's role unchanged.
+         */
+        RoleAssignmentRequest: {
+            /** Role */
+            role: string;
+        };
+        /**
          * SsoCallbackResponse
          * @description What GET /auth/sso/callback returns once the IdP's assertion/code is validated and
          *     a server-side session has been created: an opaque bearer token for that session.
@@ -208,6 +291,21 @@ export interface components {
         SsoCallbackResponse: {
             /** Token */
             token: string;
+        };
+        /**
+         * UserRoleResponse
+         * @description What PUT /admin/users/{id}/role returns: the user's identity and their role as
+         *     it stands once the assignment is applied (US-003, AC-005). The new role takes
+         *     effect on the user's next action or sign-in, including one already in progress on
+         *     an existing session.
+         */
+        UserRoleResponse: {
+            /** Id */
+            id: string;
+            /** Email */
+            email: string;
+            /** Role */
+            role: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -390,6 +488,112 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    assign_user_role_admin_users__id__role_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleAssignmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRoleResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You do not have permission to perform this action. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description User not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description role must be one of admin, space_owner, or member. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deactivate_user_admin_users__id__deactivate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeactivateUserResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You do not have permission to perform this action. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description User not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
