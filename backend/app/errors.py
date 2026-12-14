@@ -49,3 +49,32 @@ NAME_REQUIRED = (
     status.HTTP_400_BAD_REQUEST,
     "Provide a name for the space.",
 )
+
+# POST /spaces/{id}/members, DELETE /spaces/{id}/members/{user_id}: {id} does not name
+# a space that exists.
+SPACE_NOT_FOUND = (
+    status.HTTP_404_NOT_FOUND,
+    "Space not found.",
+)
+
+# POST /spaces/{id}/members, DELETE /spaces/{id}/members/{user_id} (US-005, AC-010,
+# AC-011): the caller is signed in and may even be a member, but is not this space's
+# owner, so adding or removing a member is refused.
+NOT_SPACE_OWNER = (
+    status.HTTP_403_FORBIDDEN,
+    "Only the space's owner can manage its members.",
+)
+
+# POST /spaces/{id}/members (US-005, AC-010): user_id already names a member of this
+# space. No duplicate membership is created.
+ALREADY_MEMBER = (
+    status.HTTP_409_CONFLICT,
+    "This user is already a member of the space.",
+)
+
+# DELETE /spaces/{id}/members/{user_id} (US-005, AC-011): user_id does not name a
+# current member of this space, so there is nothing to remove.
+MEMBERSHIP_NOT_FOUND = (
+    status.HTTP_404_NOT_FOUND,
+    "This user is not a member of the space.",
+)

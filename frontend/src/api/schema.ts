@@ -199,6 +199,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Member
+         * @description Add an authorised user as a member of the space (US-005, AC-010).
+         *
+         *     Only the space's owner may call this (NOT_SPACE_OWNER otherwise). Fails with
+         *     SPACE_NOT_FOUND when `id` names no space, USER_NOT_FOUND when `body.user_id`
+         *     names no authorised user, and ALREADY_MEMBER when that user already belongs to
+         *     the space.
+         */
+        post: operations["add_member_spaces__id__members_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Member
+         * @description Remove a member of the space (US-005, AC-011): they lose access to the space
+         *     and its notes, and it no longer appears in their list of spaces.
+         *
+         *     Only the space's owner may call this (NOT_SPACE_OWNER otherwise). Fails with
+         *     SPACE_NOT_FOUND when `id` names no space, and MEMBERSHIP_NOT_FOUND when
+         *     `user_id` names no current member of it.
+         */
+        delete: operations["remove_member_spaces__id__members__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/home": {
         parameters: {
             query?: never;
@@ -291,6 +341,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AddMemberRequest
+         * @description What POST /spaces/{id}/members takes: the id of the authorised user the space's
+         *     owner adds as a member (US-005, AC-010). Unknown ids are refused with
+         *     USER_NOT_FOUND, and an id already a member is refused with ALREADY_MEMBER.
+         */
+        AddMemberRequest: {
+            /** Userid */
+            userId: string;
+        };
         /** CurrentUser */
         CurrentUser: {
             /** Id */
@@ -393,6 +453,23 @@ export interface components {
             id: string;
         };
         /**
+         * RemoveMemberResponse
+         * @description What DELETE /spaces/{id}/members/{user_id} returns once the member is removed
+         *     (US-005, AC-011): confirmation that they are no longer a member. They lose access
+         *     to the space and its notes, and the space no longer appears in their list.
+         */
+        RemoveMemberResponse: {
+            /** Spaceid */
+            spaceId: string;
+            /** Userid */
+            userId: string;
+            /**
+             * Removed
+             * @default true
+             */
+            removed: boolean;
+        };
+        /**
          * RoleAssignmentRequest
          * @description What PUT /admin/users/{id}/role takes: the role an administrator assigns a user
          *     (US-003, AC-005). Must be one of "admin", "space_owner" or "member"; anything else
@@ -419,6 +496,26 @@ export interface components {
         SpaceListResponse: {
             /** Spaces */
             spaces: components["schemas"]["app__schemas__SpaceResponse"][];
+        };
+        /**
+         * SpaceMemberResponse
+         * @description What POST /spaces/{id}/members returns once the user is added: the new
+         *     member's identity and their membership role in the space (US-005, AC-010), which
+         *     is "member" for everyone the owner adds this way. The space now appears in that
+         *     user's own list of spaces (GET /spaces).
+         */
+        SpaceMemberResponse: {
+            /** Spaceid */
+            spaceId: string;
+            /** Userid */
+            userId: string;
+            /** Email */
+            email: string;
+            /**
+             * Role
+             * @default member
+             */
+            role: string;
         };
         /**
          * SsoCallbackResponse
@@ -818,6 +915,122 @@ export interface operations {
             };
             /** @description Sign in first. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_member_spaces__id__members_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceMemberResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the space's owner can manage its members. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description User not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This user is already a member of the space. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_member_spaces__id__members__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoveMemberResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the space's owner can manage its members. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This user is not a member of the space. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

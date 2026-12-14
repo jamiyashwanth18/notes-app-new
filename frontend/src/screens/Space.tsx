@@ -7,6 +7,7 @@ import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
 import { DataForm, DataList } from "@/blocks";
+import { api } from "@/api/client";
 
 const { Button, Input, Label, Select, Badge, Tabs, Empty } = UI;
 
@@ -239,6 +240,8 @@ export default function Screen() {
   const [confirmMember, setConfirmMember] = React.useState(null);
   const [loading, setLoading] = React.useState(false);
   const [flash, setFlash] = React.useState(null);
+  const [memberError, setMemberError] = React.useState("");
+  const [removeError, setRemoveError] = React.useState("");
 
   React.useEffect(() => {
     setLoading(true);
@@ -337,22 +340,67 @@ export default function Screen() {
     setFlash("Space created. You are its owner.");
   };
 
-  const addMember = (v) => {
-    setMembers([
-      ...members,
+  // AC-010: adding an authorised user makes them a member here and the space now
+  // appears in their own list of spaces (GET /spaces), handled server-side.
+  const addMember = async (v) => {
+    setMemberError("");
+    const { data, error, response } = await api.POST("/spaces/{id}/members", {
+      params: { path: { id: spaceId } },
+      body: { userId: String(v.user_id || "").trim() },
+    });
+    if (error || !data) {
+      const status = response?.status;
+      setMemberError(
+        status === 409
+          ? "That person is already a member of this space."
+          : status === 404
+            ? "No authorised user has that ID."
+            : status === 403
+              ? "Only this space's owner can add members."
+              : "Could not add that member. Try again.",
+      );
+      return;
+    }
+    setMembers((prev) => [
+      ...prev,
       {
-        id: "m-" + Date.now(),
-        space_id: spaceId,
-        display_name: v.email
+        id: data.userId,
+        space_id: data.spaceId,
+        display_name: data.email
           .split("@")[0]
           .replace(/[._]/g, " ")
           .replace(/\b\w/g, (c) => c.toUpperCase()),
-        email: v.email,
-        space_role: v.space_role || "Member",
+        email: data.email,
+        space_role: data.role === "owner" ? "Owner" : "Member",
         created_at: "14 Dec 2026",
       },
     ]);
-    setFlash(v.email + " can now open this space.");
+    setFlash(data.email + " can now open this space.");
+  };
+
+  // AC-011: removing a member revokes their access to the space and its notes, and
+  // the space stops appearing in their list of spaces, handled server-side.
+  const removeMember = async () => {
+    const target = confirmMember;
+    if (!target) return;
+    setRemoveError("");
+    const { error, response } = await api.DELETE("/spaces/{id}/members/{user_id}", {
+      params: { path: { id: spaceId, user_id: target.id } },
+    });
+    if (error) {
+      const status = response?.status;
+      setRemoveError(
+        status === 404
+          ? "This person is not a member of this space."
+          : status === 403
+            ? "Only this space's owner can remove members."
+            : "Could not remove that member. Try again.",
+      );
+      return;
+    }
+    setMembers((prev) => prev.filter((m) => m.id !== target.id));
+    setFlash(target.display_name + " removed from " + space.name + ".");
+    setConfirmMember(null);
   };
 
   const btnPrimary = {
@@ -1001,6 +1049,16 @@ export default function Screen() {
                         {space.name} disappears from their space list and they lose access to every
                         note and attachment in it.
                       </p>
+                      {removeError && (
+                        <p
+                          role="alert"
+                          className="mt-3 flex items-start gap-2 text-sm leading-6"
+                          style={mono}
+                        >
+                          <AlertCircle className="mt-[2px] h-4 w-4 shrink-0" aria-hidden="true" />
+                          {removeError}
+                        </p>
+                      )}
                       <div className="mt-5 flex flex-wrap gap-3">
                         <Button
                           autoFocus
@@ -1011,13 +1069,7 @@ export default function Screen() {
                             border: `3px solid ${brand.backgroundColor}`,
                             borderRadius: 0,
                           }}
-                          onClick={() => {
-                            setMembers(members.filter((m) => m.id !== confirmMember.id));
-                            setFlash(
-                              confirmMember.display_name + " removed from " + space.name + ".",
-                            );
-                            setConfirmMember(null);
-                          }}
+                          onClick={removeMember}
                         >
                           Remove member
                         </Button>
@@ -1029,7 +1081,10 @@ export default function Screen() {
                             border: `3px solid ${brand.backgroundColor}`,
                             borderRadius: 0,
                           }}
-                          onClick={() => setConfirmMember(null)}
+                          onClick={() => {
+                            setRemoveError("");
+                            setConfirmMember(null);
+                          }}
                         >
                           Cancel
                         </Button>
@@ -1045,28 +1100,29 @@ export default function Screen() {
                         Add a member
                       </h2>
                       <p className="mt-1 text-sm" style={{ ...mono, color: brand.neutralColor }}>
-                        Use the person's Northgrid work address. They see the space the next time
-                        they sign in.
+                        Use the person's user ID. They see the space the next time they sign in.
                       </p>
+                      {memberError && (
+                        <p
+                          role="alert"
+                          className="mt-3 flex items-start gap-2 text-sm"
+                          style={mono}
+                        >
+                          <AlertCircle className="mt-[2px] h-4 w-4 shrink-0" aria-hidden="true" />
+                          {memberError}
+                        </p>
+                      )}
                       <div className="mt-4">
                         <DataForm
                           fields={[
                             {
-                              key: "email",
-                              label: "Work email",
-                              type: "email",
+                              key: "user_id",
+                              label: "User ID",
                               required: true,
-                              placeholder: "name@northgrid.co",
-                            },
-                            {
-                              key: "space_role",
-                              label: "Role in this space",
-                              type: "select",
-                              options: ["Member", "Owner"],
+                              placeholder: "usr_f82a61",
                             },
                           ]}
                           submitLabel="Add to space"
-                          successMessage="Added to this space."
                           onSubmit={addMember}
                         />
                       </div>

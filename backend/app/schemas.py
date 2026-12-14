@@ -111,3 +111,33 @@ class SpaceListResponse(ApiModel):
     including one they have just created."""
 
     spaces: list[SpaceResponse]
+
+
+class AddMemberRequest(ApiModel):
+    """What POST /spaces/{id}/members takes: the id of the authorised user the space's
+    owner adds as a member (US-005, AC-010). Unknown ids are refused with
+    USER_NOT_FOUND, and an id already a member is refused with ALREADY_MEMBER."""
+
+    user_id: str
+
+
+class SpaceMemberResponse(ApiModel):
+    """What POST /spaces/{id}/members returns once the user is added: the new
+    member's identity and their membership role in the space (US-005, AC-010), which
+    is "member" for everyone the owner adds this way. The space now appears in that
+    user's own list of spaces (GET /spaces)."""
+
+    space_id: str
+    user_id: str
+    email: str
+    role: str = "member"
+
+
+class RemoveMemberResponse(ApiModel):
+    """What DELETE /spaces/{id}/members/{user_id} returns once the member is removed
+    (US-005, AC-011): confirmation that they are no longer a member. They lose access
+    to the space and its notes, and the space no longer appears in their list."""
+
+    space_id: str
+    user_id: str
+    removed: bool = True

@@ -12,11 +12,28 @@ from sqlalchemy.orm import Session
 
 from app.auth import current_sso_user
 from app.database import get_db
-from app.errors import NAME_REQUIRED, NOT_SIGNED_IN
+from app.errors import (
+    ALREADY_MEMBER,
+    MEMBERSHIP_NOT_FOUND,
+    NAME_REQUIRED,
+    NOT_SIGNED_IN,
+    NOT_SPACE_OWNER,
+    SPACE_NOT_FOUND,
+    USER_NOT_FOUND,
+)
 from app.models import User
-from app.schemas import SpaceCreateRequest, SpaceListResponse, SpaceResponse
+from app.schemas import (
+    AddMemberRequest,
+    RemoveMemberResponse,
+    SpaceCreateRequest,
+    SpaceListResponse,
+    SpaceMemberResponse,
+    SpaceResponse,
+)
+from app.services import add_member as add_member_service
 from app.services import create_space as create_space_service
 from app.services import list_spaces as list_spaces_service
+from app.services import remove_member as remove_member_service
 
 router = APIRouter(tags=["Spaces"])
 
@@ -52,3 +69,65 @@ def list_spaces(
     return SpaceListResponse(
         spaces=[SpaceResponse(id=space.id, name=space.name, role=role) for space, role in rows]
     )
+
+
+@router.post(
+    "/spaces/{id}/members",
+    status_code=201,
+    responses={
+        NOT_SIGNED_IN[0]: {"description": NOT_SIGNED_IN[1]},
+        NOT_SPACE_OWNER[0]: {"description": NOT_SPACE_OWNER[1]},
+        SPACE_NOT_FOUND[0]: {"description": SPACE_NOT_FOUND[1]},
+        USER_NOT_FOUND[0]: {"description": USER_NOT_FOUND[1]},
+        ALREADY_MEMBER[0]: {"description": ALREADY_MEMBER[1]},
+    },
+)
+def add_member(
+    id: str,
+    body: AddMemberRequest,
+    user: Annotated[User, Depends(current_sso_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> SpaceMemberResponse:
+    """Add an authorised user as a member of the space (US-005, AC-010).
+
+    Only the space's owner may call this (NOT_SPACE_OWNER otherwise). Fails with
+    SPACE_NOT_FOUND when `id` names no space, USER_NOT_FOUND when `body.user_id`
+    names no authorised user, and ALREADY_MEMBER when that user already belongs to
+    the space.
+    """
+    membership = add_member_service(db, user, id, body.user_id)
+    member = db.get(User, membership.user_id)
+    db.commit()
+    return SpaceMemberResponse(
+        space_id=membership.space_id,
+        user_id=membership.user_id,
+        email=member.email if member else "",
+        role=membership.role,
+    )
+
+
+@router.delete(
+    "/spaces/{id}/members/{user_id}",
+    responses={
+        NOT_SIGNED_IN[0]: {"description": NOT_SIGNED_IN[1]},
+        NOT_SPACE_OWNER[0]: {"description": NOT_SPACE_OWNER[1]},
+        SPACE_NOT_FOUND[0]: {"description": SPACE_NOT_FOUND[1]},
+        MEMBERSHIP_NOT_FOUND[0]: {"description": MEMBERSHIP_NOT_FOUND[1]},
+    },
+)
+def remove_member(
+    id: str,
+    user_id: str,
+    user: Annotated[User, Depends(current_sso_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> RemoveMemberResponse:
+    """Remove a member of the space (US-005, AC-011): they lose access to the space
+    and its notes, and it no longer appears in their list of spaces.
+
+    Only the space's owner may call this (NOT_SPACE_OWNER otherwise). Fails with
+    SPACE_NOT_FOUND when `id` names no space, and MEMBERSHIP_NOT_FOUND when
+    `user_id` names no current member of it.
+    """
+    remove_member_service(db, user, id, user_id)
+    db.commit()
+    return RemoveMemberResponse(space_id=id, user_id=user_id)

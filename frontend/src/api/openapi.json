@@ -420,6 +420,142 @@
         ]
       }
     },
+    "/spaces/{id}/members": {
+      "post": {
+        "tags": [
+          "Spaces"
+        ],
+        "summary": "Add Member",
+        "description": "Add an authorised user as a member of the space (US-005, AC-010).\n\nOnly the space's owner may call this (NOT_SPACE_OWNER otherwise). Fails with\nSPACE_NOT_FOUND when `id` names no space, USER_NOT_FOUND when `body.user_id`\nnames no authorised user, and ALREADY_MEMBER when that user already belongs to\nthe space.",
+        "operationId": "add_member_spaces__id__members_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMemberRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceMemberResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "Only the space's owner can manage its members."
+          },
+          "404": {
+            "description": "User not found."
+          },
+          "409": {
+            "description": "This user is already a member of the space."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/spaces/{id}/members/{user_id}": {
+      "delete": {
+        "tags": [
+          "Spaces"
+        ],
+        "summary": "Remove Member",
+        "description": "Remove a member of the space (US-005, AC-011): they lose access to the space\nand its notes, and it no longer appears in their list of spaces.\n\nOnly the space's owner may call this (NOT_SPACE_OWNER otherwise). Fails with\nSPACE_NOT_FOUND when `id` names no space, and MEMBERSHIP_NOT_FOUND when\n`user_id` names no current member of it.",
+        "operationId": "remove_member_spaces__id__members__user_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoveMemberResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "403": {
+            "description": "Only the space's owner can manage its members."
+          },
+          "404": {
+            "description": "This user is not a member of the space."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/home": {
       "get": {
         "tags": [
@@ -575,6 +711,20 @@
   },
   "components": {
     "schemas": {
+      "AddMemberRequest": {
+        "properties": {
+          "userId": {
+            "type": "string",
+            "title": "Userid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "userId"
+        ],
+        "title": "AddMemberRequest",
+        "description": "What POST /spaces/{id}/members takes: the id of the authorised user the space's\nowner adds as a member (US-005, AC-010). Unknown ids are refused with\nUSER_NOT_FOUND, and an id already a member is refused with ALREADY_MEMBER."
+      },
       "CurrentUser": {
         "properties": {
           "id": {
@@ -744,6 +894,30 @@
         "title": "NoteResponse",
         "description": "Placeholder for a note (US-014) until notes are a real entity: just its id."
       },
+      "RemoveMemberResponse": {
+        "properties": {
+          "spaceId": {
+            "type": "string",
+            "title": "Spaceid"
+          },
+          "userId": {
+            "type": "string",
+            "title": "Userid"
+          },
+          "removed": {
+            "type": "boolean",
+            "title": "Removed",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "spaceId",
+          "userId"
+        ],
+        "title": "RemoveMemberResponse",
+        "description": "What DELETE /spaces/{id}/members/{user_id} returns once the member is removed\n(US-005, AC-011): confirmation that they are no longer a member. They lose access\nto the space and its notes, and the space no longer appears in their list."
+      },
       "RoleAssignmentRequest": {
         "properties": {
           "role": {
@@ -788,6 +962,35 @@
         ],
         "title": "SpaceListResponse",
         "description": "What GET /spaces returns: every space the caller belongs to (US-004, AC-008),\nincluding one they have just created."
+      },
+      "SpaceMemberResponse": {
+        "properties": {
+          "spaceId": {
+            "type": "string",
+            "title": "Spaceid"
+          },
+          "userId": {
+            "type": "string",
+            "title": "Userid"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "default": "member"
+          }
+        },
+        "type": "object",
+        "required": [
+          "spaceId",
+          "userId",
+          "email"
+        ],
+        "title": "SpaceMemberResponse",
+        "description": "What POST /spaces/{id}/members returns once the user is added: the new\nmember's identity and their membership role in the space (US-005, AC-010), which\nis \"member\" for everyone the owner adds this way. The space now appears in that\nuser's own list of spaces (GET /spaces)."
       },
       "SsoCallbackResponse": {
         "properties": {

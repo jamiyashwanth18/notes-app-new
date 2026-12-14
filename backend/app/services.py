@@ -14,11 +14,23 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.auth import ADMIN_ROLE, MEMBER_ROLE, SPACE_OWNER_ROLE, ensure_staff_user, find_user
-from app.errors import ADMIN_ONLY, INVALID_ROLE, NAME_REQUIRED, SSO_SIGN_IN_FAILED, USER_NOT_FOUND
+from app.errors import (
+    ADMIN_ONLY,
+    ALREADY_MEMBER,
+    INVALID_ROLE,
+    MEMBERSHIP_NOT_FOUND,
+    NAME_REQUIRED,
+    NOT_SPACE_OWNER,
+    SPACE_NOT_FOUND,
+    SSO_SIGN_IN_FAILED,
+    USER_NOT_FOUND,
+)
 from app.models import Space, SpaceMembership, User, UserSession
 
 # The role a space's creator holds in it (US-004, AC-008).
 SPACE_OWNER_MEMBERSHIP_ROLE = "owner"
+# The role an owner-added member holds (US-005, AC-010).
+SPACE_MEMBER_MEMBERSHIP_ROLE = "member"
 
 # The three roles PUT /admin/users/{id}/role may assign (US-003, AC-005). Anything
 # else is refused with INVALID_ROLE and leaves the user's role unchanged.
@@ -181,3 +193,70 @@ def list_spaces(session: Session, user: User) -> list[tuple[Space, str]]:
         .where(SpaceMembership.user_id == user.id)
     ).all()
     return [(space, role) for space, role in rows]
+
+
+def _get_space_or_404(session: Session, space_id: str) -> Space:
+    space = session.get(Space, space_id)
+    if space is None:
+        raise HTTPException(*SPACE_NOT_FOUND)
+    return space
+
+
+def _get_membership(session: Session, space_id: str, user_id: str) -> SpaceMembership | None:
+    return session.scalars(
+        select(SpaceMembership).where(
+            SpaceMembership.space_id == space_id, SpaceMembership.user_id == user_id
+        )
+    ).first()
+
+
+def _require_space_owner(session: Session, space_id: str, user: User) -> None:
+    """Refuse an action on a space to anyone but its owner (US-005, AC-010, AC-011)."""
+    membership = _get_membership(session, space_id, user.id)
+    if membership is None or membership.role != SPACE_OWNER_MEMBERSHIP_ROLE:
+        raise HTTPException(*NOT_SPACE_OWNER)
+
+
+def add_member(
+    session: Session, owner: User, space_id: str, member_user_id: str
+) -> SpaceMembership:
+    """Add `member_user_id` as a member of `space_id` (US-005, AC-010): that user
+    becomes a member and the space appears in their list of spaces.
+
+    Raises NOT_SPACE_OWNER when `owner` does not own this space, SPACE_NOT_FOUND
+    when `space_id` names no space, USER_NOT_FOUND when `member_user_id` names no
+    user, and ALREADY_MEMBER when that user already belongs to the space.
+    """
+    _get_space_or_404(session, space_id)
+    _require_space_owner(session, space_id, owner)
+    target = session.get(User, member_user_id)
+    if target is None:
+        raise HTTPException(*USER_NOT_FOUND)
+    if _get_membership(session, space_id, member_user_id) is not None:
+        raise HTTPException(*ALREADY_MEMBER)
+    membership = SpaceMembership(
+        id=str(uuid4()),
+        space_id=space_id,
+        user_id=member_user_id,
+        role=SPACE_MEMBER_MEMBERSHIP_ROLE,
+    )
+    session.add(membership)
+    session.flush()
+    return membership
+
+
+def remove_member(session: Session, owner: User, space_id: str, member_user_id: str) -> None:
+    """Remove `member_user_id` from `space_id` (US-005, AC-011): they lose access to
+    the space and its notes, and it no longer appears in their list of spaces.
+
+    Raises NOT_SPACE_OWNER when `owner` does not own this space, SPACE_NOT_FOUND
+    when `space_id` names no space, and MEMBERSHIP_NOT_FOUND when `member_user_id`
+    names no current member of it.
+    """
+    _get_space_or_404(session, space_id)
+    _require_space_owner(session, space_id, owner)
+    membership = _get_membership(session, space_id, member_user_id)
+    if membership is None:
+        raise HTTPException(*MEMBERSHIP_NOT_FOUND)
+    session.delete(membership)
+    session.flush()
