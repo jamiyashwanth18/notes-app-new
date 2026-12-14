@@ -2,6 +2,608 @@
 openapi: 3.1.0
 info:
   title: NOTES_APP_new
-  version: architecture-v0
+  version: architecture-v1
   description: Designed API from the approved architecture (not extracted from code).
-paths: {}
+paths:
+  /admin/users/{id}/deactivate:
+    post:
+      summary: Admin deactivates a user; all their active sessions are revoked immediately.
+      description: Admin deactivates a user; all their active sessions are revoked
+        immediately.
+      operationId: post_admin_users_id_deactivate
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: none
+      responses:
+        '200':
+          description: 204 or 403 if not admin
+      security:
+      - bearerAuth: []
+  /admin/users/{id}/role:
+    put:
+      summary: Admin assigns admin/space_owner/member role to a user.
+      description: Admin assigns admin/space_owner/member role to a user.
+      operationId: put_admin_users_id_role
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{role}'
+      responses:
+        '200':
+          description: 200 user or 403 if not admin
+      security:
+      - bearerAuth: []
+  /attachments/{id}/download:
+    get:
+      summary: Return a short-lived pre-signed URL; members only.
+      description: Return a short-lived pre-signed URL; members only.
+      operationId: get_attachments_id_download
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 200 {url} or 403
+      security:
+      - bearerAuth: []
+  /auth/logout:
+    post:
+      summary: Revoke the current session token server-side.
+      description: Revoke the current session token server-side.
+      operationId: post_auth_logout
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: none
+      responses:
+        '200':
+          description: '204'
+      security:
+      - bearerAuth: []
+  /auth/sso/callback:
+    get:
+      summary: Handle IdP callback, validate the assertion/code, create a server-side
+        session, return an opaque bearer token in the bod
+      description: Handle IdP callback, validate the assertion/code, create a server-side
+        session, return an opaque bearer token in the body. Failure creates no session.
+      operationId: get_auth_sso_callback
+      parameters: []
+      responses:
+        '200':
+          description: 200 {token, user} or 401 sign-in failure message
+  /auth/sso/login:
+    get:
+      summary: Begin SSO sign-in; redirects the browser to the corporate IdP.
+      description: Begin SSO sign-in; redirects the browser to the corporate IdP.
+      operationId: get_auth_sso_login
+      parameters: []
+      responses:
+        '200':
+          description: 302 redirect to IdP authorize URL
+  /home:
+    get:
+      summary: 'Home view: the caller''s spaces and their recently viewed/edited notes,
+        scoped to permitted content only.'
+      description: 'Home view: the caller''s spaces and their recently viewed/edited
+        notes, scoped to permitted content only.'
+      operationId: get_home
+      parameters: []
+      responses:
+        '200':
+          description: 200 {spaces, recent_notes}
+      security:
+      - bearerAuth: []
+  /me:
+    get:
+      summary: Return the signed-in user's identity and global role.
+      description: Return the signed-in user's identity and global role.
+      operationId: get_me
+      parameters: []
+      responses:
+        '200':
+          description: 200 {id, email, display_name, role}
+      security:
+      - bearerAuth: []
+  /notes/{id}:
+    get:
+      summary: Read a note; refused for non-members.
+      description: Read a note; refused for non-members.
+      operationId: get_notes_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 200 note or 403
+      security:
+      - bearerAuth: []
+    put:
+      summary: Edit a note's title/content/folder/tags; members with edit role only.
+      description: Edit a note's title/content/folder/tags; members with edit role
+        only.
+      operationId: put_notes_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{title?, content?, folder_id?, tag_ids?}'
+      responses:
+        '200':
+          description: 200 note or 403
+      security:
+      - bearerAuth: []
+    delete:
+      summary: Delete a note after confirmation; members only.
+      description: Delete a note after confirmation; members only.
+      operationId: delete_notes_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 204 or 403
+      security:
+      - bearerAuth: []
+  /notes/{id}/attachments:
+    post:
+      summary: Upload a file attachment (size limit enforced); stored in S3.
+      description: Upload a file attachment (size limit enforced); stored in S3.
+      operationId: post_notes_id_attachments
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: multipart file
+      responses:
+        '200':
+          description: 201 attachment or 400 size/error message or 403
+      security:
+      - bearerAuth: []
+  /notes/{id}/location:
+    put:
+      summary: Move a note to a folder or to the space top level.
+      description: Move a note to a folder or to the space top level.
+      operationId: put_notes_id_location
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{folder_id|null}'
+      responses:
+        '200':
+          description: 200 note or 403
+      security:
+      - bearerAuth: []
+  /spaces:
+    get:
+      summary: List spaces the caller belongs to.
+      description: List spaces the caller belongs to.
+      operationId: get_spaces
+      parameters: []
+      responses:
+        '200':
+          description: 200 [spaces]
+      security:
+      - bearerAuth: []
+    post:
+      summary: Create a named space; caller becomes owner. Name is required.
+      description: Create a named space; caller becomes owner. Name is required.
+      operationId: post_spaces
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{name}'
+      responses:
+        '200':
+          description: 201 space or 400 if name missing
+      security:
+      - bearerAuth: []
+  /spaces/{id}:
+    get:
+      summary: Get a space; refused for non-members.
+      description: Get a space; refused for non-members.
+      operationId: get_spaces_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 200 space or 403
+      security:
+      - bearerAuth: []
+  /spaces/{id}/folders:
+    post:
+      summary: Create a folder within a space.
+      description: Create a folder within a space.
+      operationId: post_spaces_id_folders
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{name, parent_folder_id?}'
+      responses:
+        '200':
+          description: 201 folder or 403
+      security:
+      - bearerAuth: []
+  /spaces/{id}/members:
+    post:
+      summary: Space owner adds an authorised user as member.
+      description: Space owner adds an authorised user as member.
+      operationId: post_spaces_id_members
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{user_id, space_role}'
+      responses:
+        '200':
+          description: 201 membership or 403
+      security:
+      - bearerAuth: []
+  /spaces/{id}/members/{user_id}:
+    delete:
+      summary: Space owner removes a member; they lose access to the space and its
+        notes.
+      description: Space owner removes a member; they lose access to the space and
+        its notes.
+      operationId: delete_spaces_id_members_user_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 204 or 403
+      security:
+      - bearerAuth: []
+  /spaces/{id}/notes:
+    get:
+      summary: List notes in a space, optionally filtered by folder or tag; members
+        only.
+      description: List notes in a space, optionally filtered by folder or tag; members
+        only.
+      operationId: get_spaces_id_notes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 200 [notes] or 403
+      security:
+      - bearerAuth: []
+    post:
+      summary: Create a rich-text note in the space; members only.
+      description: Create a rich-text note in the space; members only.
+      operationId: post_spaces_id_notes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{title, content, folder_id?}'
+      responses:
+        '200':
+          description: 201 note or 403
+      security:
+      - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    users:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        external_subject:
+          type: string
+        email:
+          type: string
+        display_name:
+          type: string
+        role:
+          type: string
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - external_subject
+      - email
+      - role
+      - is_active
+      - created_at
+    sessions:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        token_hash:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - user_id
+      - token_hash
+      - created_at
+      - expires_at
+    spaces:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owner_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - name
+      - owner_id
+      - created_at
+    space_memberships:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        space_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        space_role:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - space_id
+      - user_id
+      - space_role
+      - created_at
+    folders:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        space_id:
+          type: string
+          format: uuid
+        parent_folder_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - space_id
+      - name
+      - created_at
+    notes:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        space_id:
+          type: string
+          format: uuid
+        folder_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        content:
+          type: string
+        created_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - space_id
+      - title
+      - content
+      - created_by
+      - created_at
+      - updated_at
+    tags:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        space_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+      required:
+      - id
+      - space_id
+      - name
+    note_tags:
+      type: object
+      properties:
+        note_id:
+          type: string
+          format: uuid
+        tag_id:
+          type: string
+          format: uuid
+      required:
+      - note_id
+      - tag_id
+    attachments:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        note_id:
+          type: string
+          format: uuid
+        s3_key:
+          type: string
+        filename:
+          type: string
+        content_type:
+          type: string
+        size_bytes:
+          type: string
+        uploaded_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - note_id
+      - s3_key
+      - filename
+      - content_type
+      - size_bytes
+      - uploaded_by
+      - created_at
+    note_views:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        note_id:
+          type: string
+          format: uuid
+        viewed_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - user_id
+      - note_id
+      - viewed_at
