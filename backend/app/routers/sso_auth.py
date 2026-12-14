@@ -11,16 +11,19 @@ created. GET /me reads that token and reports who is signed in.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import RedirectResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from app.auth import create_sso_session, current_sso_user
+from app.auth import create_sso_session, current_sso_user, resolve_sso_session, revoke_sso_session
 from app.database import get_db
 from app.errors import NOT_SIGNED_IN, SSO_SIGN_IN_FAILED
 from app.models import User
-from app.schemas import CurrentUserResponse, SsoCallbackResponse
+from app.schemas import CurrentUserResponse, LogoutResponse, SsoCallbackResponse
 from app.services import authenticate_sso
+
+_bearer = HTTPBearer(auto_error=False)
 
 # Where GET /auth/sso/login sends the browser to begin the exchange. A placeholder: a
 # real deployment points this at the organisation's actual IdP (NFR-004).
@@ -62,3 +65,24 @@ def sso_callback(
 def me(user: Annotated[User, Depends(current_sso_user)]) -> CurrentUserResponse:
     """Return the signed-in user's identity and global role, read from their session."""
     return CurrentUserResponse(id=user.id, email=user.email, role=user.role)
+
+
+@router.post(
+    "/auth/logout",
+    responses={NOT_SIGNED_IN[0]: {"description": NOT_SIGNED_IN[1]}},
+)
+def logout(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    session: Annotated[Session, Depends(get_db)],
+) -> LogoutResponse:
+    """Revoke the current session token server-side (US-002, AC-003).
+
+    Fails with NOT_SIGNED_IN when the bearer token does not resolve to a live
+    session: there is no active session left to revoke, whether because it was
+    never valid or because it was already revoked by an earlier call.
+    """
+    if credentials is None or resolve_sso_session(session, credentials.credentials) is None:
+        raise HTTPException(*NOT_SIGNED_IN, headers={"WWW-Authenticate": "Bearer"})
+    revoke_sso_session(session, credentials.credentials)
+    session.commit()
+    return LogoutResponse()

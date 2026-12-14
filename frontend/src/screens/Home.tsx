@@ -7,6 +7,8 @@ import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
 import { DataForm, DataList } from "@/blocks";
+import { api } from "@/api/client";
+import { clearSessionToken, isSessionExpired } from "@/lib/api";
 
 const { Button, Label, Select, Stat, Empty } = UI;
 
@@ -139,6 +141,42 @@ export default function Screen() {
     if (cancelRef.current) cancelRef.current.focus();
     return () => document.removeEventListener("keydown", onKey);
   }, [confirmOut]);
+
+  // AC-004: Home is a protected page. If the session behind it has expired through
+  // inactivity (or was otherwise revoked), the first request this screen makes comes back
+  // 401 -- clear what is left of the token locally and send the user back to sign in.
+  React.useEffect(() => {
+    let cancelled = false;
+    async function checkSession() {
+      const { response } = await api.GET("/me");
+      if (cancelled) return;
+      if (isSessionExpired(response)) {
+        clearSessionToken();
+        navigate("sign-in");
+      }
+    }
+    void checkSession();
+    return () => {
+      cancelled = true;
+    };
+    // Runs once, on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // AC-003: signing out revokes the session server-side, then clears whatever is left of
+  // it locally and sends the user back to sign in -- best-effort on the server call, since
+  // the local token is cleared either way and no further request can reuse it.
+  const signOut = React.useCallback(async () => {
+    setConfirmOut(false);
+    try {
+      await api.POST("/auth/logout");
+    } catch {
+      // The session ends locally regardless: there is nothing left to reuse either way.
+    } finally {
+      clearSessionToken();
+      navigate("sign-in");
+    }
+  }, [navigate]);
 
   const ink = brand.primaryColor;
   const frame = {
@@ -667,10 +705,7 @@ export default function Screen() {
                   borderRadius: brand.radius,
                   boxShadow: "4px 4px 0 " + brand.accentColor,
                 }}
-                onClick={() => {
-                  setConfirmOut(false);
-                  navigate("sign-in");
-                }}
+                onClick={() => void signOut()}
               >
                 Sign out now
               </Button>

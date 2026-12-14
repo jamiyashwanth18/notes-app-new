@@ -46,3 +46,11 @@ export function clearSessionToken(): void {
     // Nothing to clear if storage was never reachable.
   }
 }
+
+// AC-004: a request rejected with 401 means the session behind it is gone -- expired by
+// inactivity, or otherwise revoked server-side. A screen that sees this on a response from
+// a protected endpoint has no session left to keep: it should clear what is left of the
+// token and send the user back to sign in.
+export function isSessionExpired(response: Response | undefined | null): boolean {
+  return response != null && response.status === 401;
+}

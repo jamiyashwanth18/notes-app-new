@@ -101,6 +101,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Logout
+         * @description Revoke the current session token server-side (US-002, AC-003).
+         *
+         *     Fails with NOT_SIGNED_IN when the bearer token does not resolve to a live
+         *     session: there is no active session left to revoke, whether because it was
+         *     never valid or because it was already revoked by an earlier call.
+         */
+        post: operations["logout_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -162,6 +186,19 @@ export interface components {
         LoginResponse: {
             /** Token */
             token: string;
+        };
+        /**
+         * LogoutResponse
+         * @description What POST /auth/logout returns once the current session has been revoked
+         *     server-side (US-002, AC-003): the caller's bearer token no longer resolves to a
+         *     live session, so any further protected request with it is rejected.
+         */
+        LogoutResponse: {
+            /**
+             * Revoked
+             * @default true
+             */
+            revoked: boolean;
         };
         /**
          * SsoCallbackResponse
@@ -318,6 +355,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CurrentUserResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    logout_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoutResponse"];
                 };
             };
             /** @description Sign in first. */

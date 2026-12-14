@@ -32,7 +32,12 @@ from app.models import User, UserSession
 ADMIN_ROLE = "admin"
 USER_ROLE = "user"
 TOKEN_LIFETIME = timedelta(hours=12)
-SSO_SESSION_LIFETIME = timedelta(hours=12)
+# How long an SSO session (app/models.py's UserSession) survives without a request that
+# uses it (AC-004). Each successful resolution slides this window forward from "now", so
+# a session in active use never expires, but one left idle longer than this is rejected
+# on its next use. SESSION_IDLE_LIFETIME_MINUTES lets a deployment tune it; the default
+# matches the story's configured period.
+SSO_SESSION_LIFETIME = timedelta(minutes=int(os.getenv("SESSION_IDLE_LIFETIME_MINUTES", "30")))
 
 _ALGORITHM = "HS256"
 _SECRET = os.getenv("JWT_SECRET_KEY") or secrets.token_urlsafe(32)
@@ -172,13 +177,45 @@ def create_sso_session(session: Session, user: User) -> str:
 
 def resolve_sso_session(session: Session, token: str) -> User | None:
     """The user a live, unexpired SSO session token belongs to, or None when the token
-    is unknown, expired, or does not resolve to a user."""
+    is unknown, expired, or does not resolve to a user.
+
+    A session idle longer than SSO_SESSION_LIFETIME is rejected (AC-004). Each successful
+    resolution slides the window forward from now, so a session kept in active use never
+    expires from inactivity alone.
+    """
     row = session.scalars(
         select(UserSession).where(UserSession.token_hash == _hash_token(token))
     ).first()
-    if row is None or row.expires_at < datetime.now(UTC):
+    if row is None:
         return None
-    return session.get(User, row.user_id)
+    now = datetime.now(UTC)
+    expires_at = row.expires_at if row.expires_at.tzinfo else row.expires_at.replace(tzinfo=UTC)
+    if expires_at < now:
+        return None
+    user = session.get(User, row.user_id)
+    if user is None:
+        return None
+    row.expires_at = now + SSO_SESSION_LIFETIME
+    session.flush()
+    return user
+
+
+def revoke_sso_session(session: Session, token: str) -> bool:
+    """Revoke the SSO session this bearer token belongs to (US-002, AC-003). Returns
+    True when a live session was found and revoked, False when the token did not
+    resolve to one (unknown, expired, or already revoked)."""
+    row = session.scalars(
+        select(UserSession).where(UserSession.token_hash == _hash_token(token))
+    ).first()
+    if row is None:
+        return False
+    now = datetime.now(UTC)
+    expires_at = row.expires_at if row.expires_at.tzinfo else row.expires_at.replace(tzinfo=UTC)
+    if expires_at < now:
+        return False
+    session.delete(row)
+    session.flush()
+    return True
 
 
 def current_sso_user(

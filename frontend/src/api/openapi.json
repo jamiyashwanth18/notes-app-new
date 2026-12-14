@@ -192,6 +192,36 @@
         ]
       }
     },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Logout",
+        "description": "Revoke the current session token server-side (US-002, AC-003).\n\nFails with NOT_SIGNED_IN when the bearer token does not resolve to a live\nsession: there is no active session left to revoke, whether because it was\nnever valid or because it was already revoked by an earlier call.",
+        "operationId": "logout_auth_logout_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -305,6 +335,18 @@
           "token"
         ],
         "title": "LoginResponse"
+      },
+      "LogoutResponse": {
+        "properties": {
+          "revoked": {
+            "type": "boolean",
+            "title": "Revoked",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "LogoutResponse",
+        "description": "What POST /auth/logout returns once the current session has been revoked\nserver-side (US-002, AC-003): the caller's bearer token no longer resolves to a\nlive session, so any further protected request with it is rejected."
       },
       "SsoCallbackResponse": {
         "properties": {

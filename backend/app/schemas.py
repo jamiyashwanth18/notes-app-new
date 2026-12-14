@@ -45,3 +45,11 @@ class CurrentUserResponse(ApiModel):
     id: str
     email: str
     role: str
+
+
+class LogoutResponse(ApiModel):
+    """What POST /auth/logout returns once the current session has been revoked
+    server-side (US-002, AC-003): the caller's bearer token no longer resolves to a
+    live session, so any further protected request with it is rejected."""
+
+    revoked: bool = True

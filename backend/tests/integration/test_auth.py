@@ -5,12 +5,14 @@ explains a failure in every test that uses it.
 """
 
 import secrets
+from datetime import datetime, timedelta
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.auth import USER_ROLE, ensure_user
+from app.models import UserSession
 from app.seed import seed
 
 
@@ -110,3 +112,118 @@ def test_tc005_successful_idp_auth_for_unauthorised_user_creates_no_session(
 
     me_response = client.get("/me")
     assert me_response.status_code == 401
+
+
+# US-002: Sessions expire and signing out ends access ----------------------------------
+#
+# Each signed-in user below is a fresh identity authorised for SSO sign-in the same way
+# `priya@example.com` is (app/services.py, app/seed.py): the assertion token is this
+# sprint's addition for each named user in the test cases, following the
+# `valid-saml-assertion-...` naming the kit already uses for US-001's `priya`.
+
+
+def _sso_sign_in(client: TestClient, assertion: str) -> str:
+    """Complete SSO sign-in with the given assertion and return the bearer token."""
+    response = client.get("/auth/sso/callback", params={"assertion": assertion})
+    assert response.status_code == 200, response.text
+    tok = response.json()["token"]
+    assert tok
+    return tok
+
+
+def _latest_session(db_session: Session, user_id: str) -> UserSession:
+    row = (
+        db_session.query(UserSession)
+        .filter_by(user_id=user_id)
+        .order_by(UserSession.created_at.desc())
+        .first()
+    )
+    assert row is not None, "expected a session row for this user"
+    return row
+
+
+def test_tc007_sign_out_revokes_the_session_and_blocks_further_access(
+    client: TestClient,
+) -> None:
+    tok = _sso_sign_in(client, "valid-saml-assertion-alice")
+
+    me_response = client.get("/me", headers={"Authorization": f"Bearer {tok}"})
+    assert me_response.status_code == 200
+    assert me_response.json()["email"] == "alice@example.com"
+
+    logout_response = client.post("/auth/logout", headers={"Authorization": f"Bearer {tok}"})
+    assert logout_response.status_code == 200
+
+    reused_me_response = client.get("/me", headers={"Authorization": f"Bearer {tok}"})
+    assert reused_me_response.status_code == 401
+
+
+def test_tc009_a_session_already_signed_out_cannot_be_signed_out_again(
+    client: TestClient,
+) -> None:
+    tok = _sso_sign_in(client, "valid-saml-assertion-bob")
+
+    first_logout_response = client.post("/auth/logout", headers={"Authorization": f"Bearer {tok}"})
+    assert first_logout_response.status_code == 200
+
+    second_logout_response = client.post("/auth/logout", headers={"Authorization": f"Bearer {tok}"})
+    assert second_logout_response.status_code == 401
+
+
+def test_tc010_admin_deactivation_immediately_ends_session_and_blocks_sign_in(
+    client: TestClient, admin_client: TestClient
+) -> None:
+    tok = _sso_sign_in(client, "valid-saml-assertion-frank")
+
+    me_response = client.get("/me", headers={"Authorization": f"Bearer {tok}"})
+    assert me_response.status_code == 200
+    me_body = me_response.json()
+    assert me_body["email"] == "frank@example.com"
+    frank_id = me_body["id"]
+
+    deactivate_response = admin_client.post(f"/admin/users/{frank_id}/deactivate")
+    assert deactivate_response.status_code == 200
+
+    revoked_me_response = client.get("/me", headers={"Authorization": f"Bearer {tok}"})
+    assert revoked_me_response.status_code == 401
+
+    retry_callback_response = client.get(
+        "/auth/sso/callback", params={"assertion": "valid-saml-assertion-frank"}
+    )
+    assert retry_callback_response.status_code != 200
+    assert "token" not in retry_callback_response.text
+
+
+def test_tc011_idle_session_beyond_the_configured_lifetime_is_rejected(
+    client: TestClient, db_session: Session
+) -> None:
+    tok = _sso_sign_in(client, "valid-saml-assertion-carla")
+
+    me_response = client.get("/me", headers={"Authorization": f"Bearer {tok}"})
+    assert me_response.status_code == 200
+    user_id = me_response.json()["id"]
+
+    session_row = _latest_session(db_session, user_id)
+    session_row.expires_at = datetime.utcnow() - timedelta(minutes=1)
+    db_session.commit()
+
+    expired_me_response = client.get("/me", headers={"Authorization": f"Bearer {tok}"})
+    assert expired_me_response.status_code == 401
+
+
+def test_tc013_a_session_within_the_configured_lifetime_still_works(
+    client: TestClient, db_session: Session
+) -> None:
+    tok = _sso_sign_in(client, "valid-saml-assertion-eve")
+
+    me_response = client.get("/me", headers={"Authorization": f"Bearer {tok}"})
+    assert me_response.status_code == 200
+    user_id = me_response.json()["id"]
+
+    session_row = _latest_session(db_session, user_id)
+    session_row.expires_at = datetime.utcnow() + timedelta(minutes=1)
+    db_session.commit()
+
+    still_valid_me_response = client.get("/me", headers={"Authorization": f"Bearer {tok}"})
+    assert still_valid_me_response.status_code == 200
+    assert still_valid_me_response.json()["email"] == "eve@example.com"
