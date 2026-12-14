@@ -26,6 +26,7 @@ from app.errors import (
     NOTE_NOT_FOUND,
     SPACE_NOT_FOUND,
     SSO_SIGN_IN_FAILED,
+    TITLE_REQUIRED,
     USER_NOT_FOUND,
 )
 from app.models import Note, Space, SpaceMembership, User, UserSession
@@ -360,10 +361,13 @@ def create_note_for_member(
     """Create a note in `space_id` (US-006, AC-013): any member of the space may add
     one to it.
 
-    Raises SPACE_NOT_FOUND when `space_id` names no space, and NOT_SPACE_MEMBER when
+    Raises SPACE_NOT_FOUND when `space_id` names no space, NOT_SPACE_MEMBER when
     `user` does not belong to it (AC-012): a non-member can add nothing to a space
-    they do not belong to.
+    they do not belong to. Raises TITLE_REQUIRED, creating no note, when `title` is
+    blank (US-007, AC-014).
     """
+    if not title or not title.strip():
+        raise HTTPException(*TITLE_REQUIRED)
     _get_space_or_404(session, space_id)
     _require_space_member(session, space_id, user)
     note = Note(
@@ -411,3 +415,18 @@ def update_note_for_member(
         note.tags = list(tags)
     session.flush()
     return note
+
+
+def delete_note_for_member(session: Session, user: User, note_id: str) -> None:
+    """Delete a note (US-009, AC-017): any member of its space may remove it, and it
+    then no longer appears in the space's listings for any member.
+
+    Raises NOTE_NOT_FOUND when `note_id` names no note, and NOT_SPACE_MEMBER when
+    `user` does not belong to the space it is in: the note is left in place.
+    """
+    note = session.get(Note, note_id)
+    if note is None:
+        raise HTTPException(*NOTE_NOT_FOUND)
+    _require_space_member(session, note.space_id, user)
+    session.delete(note)
+    session.flush()

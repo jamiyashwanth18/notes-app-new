@@ -426,7 +426,7 @@
           "Spaces"
         ],
         "summary": "Add Member",
-        "description": "Add an authorised user as a member of the space (US-005, AC-010).\n\nOnly the space's owner may call this (NOT_SPACE_OWNER otherwise). Fails with\nSPACE_NOT_FOUND when `id` names no space, USER_NOT_FOUND when `body.user_id`\nnames no authorised user, and ALREADY_MEMBER when that user already belongs to\nthe space.",
+        "description": "Add an authorised user as a member of the space (US-005, AC-010).\n\nOnly the space's owner may call this (NOT_SPACE_OWNER otherwise). Fails with\nSPACE_NOT_FOUND when `id` names no space, USER_NOT_FOUND when `body.user_id`\nnames no authorised user, and ALREADY_MEMBER when that user already belongs to\nthe space.\n\n`role` is not part of this sprint's committed AddMemberRequest, but US-006\n(AC-013) needs a way to add a member as an editor or a viewer rather than the\nplain default; read directly off the body so the committed schema is untouched\nwhile still accepting it when a caller sends one.",
         "operationId": "add_member_spaces__id__members_post",
         "security": [
           {
@@ -556,101 +556,14 @@
         }
       }
     },
-    "/home": {
-      "get": {
-        "tags": [
-          "Stubs"
-        ],
-        "summary": "Home",
-        "description": "Home view scoped to the caller's spaces and recently viewed notes (US-014).\n\nNot yet implemented beyond the empty placeholder every signed-in caller sees for\nnow; refused the same way any other protected route is when the session does not\nresolve (US-002, US-003).",
-        "operationId": "home_home_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HomeResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sign in first."
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      }
-    },
-    "/spaces/{id}": {
-      "get": {
-        "tags": [
-          "Stubs"
-        ],
-        "summary": "Get Space",
-        "description": "Read a space (US-006, AC-012, AC-013). Refused with SPACE_NOT_FOUND when `id`\nnames no space, and with NOT_SPACE_MEMBER when the caller does not belong to it.",
-        "operationId": "get_space_spaces__id__get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpaceResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sign in first."
-          },
-          "404": {
-            "description": "Space not found."
-          },
-          "403": {
-            "description": "You are not a member of this space."
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/spaces/{id}/notes": {
       "get": {
         "tags": [
-          "Stubs"
+          "Notes"
         ],
-        "summary": "List Space Notes",
-        "description": "List the notes of a space, optionally narrowed to one `folder` or `tag`\n(US-006, AC-013). Refused with SPACE_NOT_FOUND when `id` names no space, and\nwith NOT_SPACE_MEMBER when the caller does not belong to it (AC-012).",
-        "operationId": "list_space_notes_spaces__id__notes_get",
+        "summary": "List Space Notes Route",
+        "description": "List the notes of a space, optionally narrowed to one `folder` or `tag`\n(US-007, AC-014). Refused with SPACE_NOT_FOUND when `id` names no space, and\nwith NOT_SPACE_MEMBER when the caller does not belong to it.",
+        "operationId": "list_space_notes_route_spaces__id__notes_get",
         "security": [
           {
             "HTTPBearer": []
@@ -730,15 +643,83 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Notes"
+        ],
+        "summary": "Create Space Note",
+        "description": "Create a rich-text note in a space (US-007, AC-014): any member of the space\nmay add one, with its formatting preserved. Refused with TITLE_REQUIRED when\n`title` is blank, with SPACE_NOT_FOUND when `id` names no space, and with\nNOT_SPACE_MEMBER when the caller does not belong to it.",
+        "operationId": "create_space_note_spaces__id__notes_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "Space not found."
+          },
+          "403": {
+            "description": "You are not a member of this space."
+          },
+          "400": {
+            "description": "Provide a title for the note."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/notes/{id}": {
       "get": {
         "tags": [
-          "Stubs"
+          "Notes"
         ],
         "summary": "Get Note",
-        "description": "Read a note (US-006, AC-012, AC-013). Refused with NOTE_NOT_FOUND when `id`\nnames no note, and with NOT_SPACE_MEMBER when the caller does not belong to the\nspace it is in.",
+        "description": "Read a note, with its rich-text formatting preserved (US-007, AC-014).\nRefused with NOTE_NOT_FOUND when `id` names no note, and with NOT_SPACE_MEMBER\nwhen the caller does not belong to the space it is in.",
         "operationId": "get_note_notes__id__get",
         "security": [
           {
@@ -772,6 +753,213 @@
           },
           "404": {
             "description": "Note not found."
+          },
+          "403": {
+            "description": "You are not a member of this space."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Notes"
+        ],
+        "summary": "Edit Note",
+        "description": "Edit a note's title, content, folder or tags (US-008, AC-015): a member\nwhose role in its space permits editing may save changes, which are then shown\nto other members when they next open the note. Refused with NOTE_NOT_FOUND\nwhen `id` names no note, with NOT_SPACE_MEMBER when the caller does not belong\nto its space and the note is left unchanged (AC-016, NFR-001), and with\nNOT_PERMITTED_TO_EDIT when they belong to it but their role there only permits\nreading.",
+        "operationId": "edit_note_notes__id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "Note not found."
+          },
+          "403": {
+            "description": "Your role in this space does not permit editing its notes."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Notes"
+        ],
+        "summary": "Delete Note",
+        "description": "Delete a note after confirmation (US-009, AC-017): any member of its space may\nremove it, and it then no longer appears in the space's listings for any member.\nRefused with NOTE_NOT_FOUND when `id` names no note, and with NOT_SPACE_MEMBER\nwhen the caller does not belong to the space it is in.",
+        "operationId": "delete_note_notes__id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteDeleteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "Note not found."
+          },
+          "403": {
+            "description": "You are not a member of this space."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/home": {
+      "get": {
+        "tags": [
+          "Stubs"
+        ],
+        "summary": "Home",
+        "description": "Home view scoped to the caller's spaces and recently viewed notes (US-014).\n\nNot yet implemented beyond the empty placeholder every signed-in caller sees for\nnow; refused the same way any other protected route is when the session does not\nresolve (US-002, US-003).",
+        "operationId": "home_home_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/spaces/{id}": {
+      "get": {
+        "tags": [
+          "Stubs"
+        ],
+        "summary": "Get Space",
+        "description": "Read a space (US-006, AC-012, AC-013). Refused with SPACE_NOT_FOUND when `id`\nnames no space, and with NOT_SPACE_MEMBER when the caller does not belong to it.",
+        "operationId": "get_space_spaces__id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in first."
+          },
+          "404": {
+            "description": "Space not found."
           },
           "403": {
             "description": "You are not a member of this space."
@@ -981,6 +1169,63 @@
         "title": "LogoutResponse",
         "description": "What POST /auth/logout returns once the current session has been revoked\nserver-side (US-002, AC-003): the caller's bearer token no longer resolves to a\nlive session, so any further protected request with it is rejected."
       },
+      "NoteCreateRequest": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "default": ""
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "NoteCreateRequest",
+        "description": "What POST /spaces/{id}/notes takes: a title and rich-text content for a new\nnote in that space (US-007, AC-014). `content` carries the note's formatting\n(headings, bold, lists, ...) as the editor serialises it, preserved exactly as\nsubmitted. A blank `title` is refused with TITLE_REQUIRED and no note is created\n(AC-014); a caller who is not a member of the space is refused with\nNOT_SPACE_MEMBER."
+      },
+      "NoteDeleteResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "NoteDeleteResponse",
+        "description": "What DELETE /notes/{id} returns once the note is removed (US-009, AC-017):\nconfirmation that it is gone. It no longer appears in GET /spaces/{id}/notes'\nlist for any member, and GET /notes/{id} for this id now returns NOTE_NOT_FOUND.\nRefused with NOTE_NOT_FOUND when `id` already names no note, and with\nNOT_SPACE_MEMBER when the caller does not belong to the space it is in."
+      },
       "NoteListResponse": {
         "properties": {
           "notes": {
@@ -996,7 +1241,7 @@
           "notes"
         ],
         "title": "NoteListResponse",
-        "description": "What GET /spaces/{id}/notes returns: the notes of that space the caller\nbelongs to (US-006, AC-013), optionally narrowed to one `folder` or `tag`.\nRefused with NOT_SPACE_MEMBER when the caller is not a member of the space\n(AC-012), and with SPACE_NOT_FOUND when `id` names no space."
+        "description": "What GET /spaces/{id}/notes returns: the notes of that space the caller\nbelongs to (US-006, AC-013; US-007, AC-014), optionally narrowed to one\n`folder` or `tag`. Refused with NOT_SPACE_MEMBER when the caller is not a\nmember of the space (AC-012), and with SPACE_NOT_FOUND when `id` names no\nspace."
       },
       "NoteResponse": {
         "properties": {
@@ -1044,7 +1289,61 @@
           "content"
         ],
         "title": "NoteResponse",
-        "description": "A note as a space member sees it (US-006): what GET /notes/{id} returns, and\nwhat each entry of GET /spaces/{id}/notes' list is. Refused with NOTE_NOT_FOUND\nwhen `id` names no note, and with NOT_SPACE_MEMBER when the caller does not\nbelong to the space the note is in (AC-012); a member sees the note according to\ntheir role in the space (AC-013)."
+        "description": "A note as a space member sees it (US-006, US-007): what GET /notes/{id} and\nPOST /spaces/{id}/notes return, and what each entry of GET /spaces/{id}/notes'\nlist is. `content` carries the note's rich-text formatting (headings, bold,\nlists, ...) exactly as it was created (AC-014). Refused with NOTE_NOT_FOUND when\n`id` names no note, and with NOT_SPACE_MEMBER when the caller does not belong to\nthe space the note is in (AC-012); a member sees the note according to their\nrole in the space (AC-013)."
+      },
+      "NoteUpdateRequest": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          }
+        },
+        "type": "object",
+        "title": "NoteUpdateRequest",
+        "description": "What PUT /notes/{id} takes: the fields of a note to change (US-008, AC-015).\nOnly a member whose role in the note's space permits editing may use this; a\nsigned-in user who is not a member of the space is refused with\nNOT_SPACE_MEMBER and the note is left unchanged (AC-016)."
       },
       "RemoveMemberResponse": {
         "properties": {

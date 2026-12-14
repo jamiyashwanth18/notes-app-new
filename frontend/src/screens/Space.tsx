@@ -8,6 +8,7 @@ import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
 import { DataForm, DataList } from "@/blocks";
 import { api } from "@/api/client";
+import { RichTextEditor } from "@/lib/rich-text";
 
 const { Button, Input, Label, Select, Badge, Tabs, Empty } = UI;
 
@@ -118,6 +119,12 @@ export default function Screen() {
   const [folderId, setFolderId] = React.useState("all");
   const [tag, setTag] = React.useState(null);
   const [composing, setComposing] = React.useState(false);
+  const [noteTitle, setNoteTitle] = React.useState("");
+  const [noteFolder, setNoteFolder] = React.useState(TOP_LEVEL);
+  const [noteTags, setNoteTags] = React.useState("");
+  const [noteContent, setNoteContent] = React.useState("");
+  const [noteError, setNoteError] = React.useState("");
+  const [noteSaving, setNoteSaving] = React.useState(false);
   const [creatingSpace, setCreatingSpace] = React.useState(false);
   const [moving, setMoving] = React.useState(null);
   const [moveTo, setMoveTo] = React.useState(TOP_LEVEL);
@@ -126,6 +133,8 @@ export default function Screen() {
   const [flash, setFlash] = React.useState(null);
   const [memberError, setMemberError] = React.useState("");
   const [removeError, setRemoveError] = React.useState("");
+  const [deleteNoteError, setDeleteNoteError] = React.useState("");
+  const [deletingNote, setDeletingNote] = React.useState(false);
 
   // AC-012 / AC-013: access to a space, and its notes, is decided by the API, not by
   // anything held locally. accessState starts "loading" on every space (and every
@@ -148,6 +157,7 @@ export default function Screen() {
     setTag(null);
     setComposing(false);
     setConfirmNote(null);
+    setDeleteNoteError("");
     setMoving(null);
 
     (async () => {
@@ -205,24 +215,55 @@ export default function Screen() {
     setFlash(null);
   };
 
-  const addNote = (v) => {
-    const folder = v.folder && v.folder !== TOP_LEVEL ? v.folder : null;
-    const note = {
-      id: "n-" + Date.now(),
-      spaceId,
-      title: v.title,
-      content: v.content || "",
-      folder,
-      tags: (v.tags || "")
-        .split(",")
-        .map((t) => t.trim())
-        .filter(Boolean),
-    };
-    setNotes([note, ...notes]);
+  // AC-014: a title and rich-text content (headings, bold, lists) are saved as a note
+  // in this space, with its formatting preserved, and are visible to other members.
+  const openComposer = () => {
+    setComposing(true);
+    setConfirmNote(null);
+    setNoteTitle("");
+    setNoteFolder(TOP_LEVEL);
+    setNoteTags("");
+    setNoteContent("");
+    setNoteError("");
+  };
+
+  const submitNote = async (e) => {
+    e.preventDefault();
+    const title = noteTitle.trim();
+    if (!title) {
+      setNoteError("Provide a title for the note.");
+      return;
+    }
+    setNoteError("");
+    setNoteSaving(true);
+    const folder = noteFolder && noteFolder !== TOP_LEVEL ? noteFolder : null;
+    const tags = noteTags
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const { data, error, response } = await api.POST("/spaces/{id}/notes", {
+      params: { path: { id: spaceId } },
+      body: { title, content: noteContent, folder, tags },
+    });
+    setNoteSaving(false);
+    if (error || !data) {
+      const status = response?.status;
+      setNoteError(
+        status === 400
+          ? "Provide a title for the note."
+          : status === 403
+            ? "You are not a member of this space."
+            : status === 404
+              ? "Space not found."
+              : "Could not save that note. Try again.",
+      );
+      return;
+    }
+    setNotes((prev) => [data, ...prev]);
     setComposing(false);
     setFolderId("all");
     setTag(null);
-    setFlash("Note saved to " + (folder || TOP_LEVEL.toLowerCase()) + ".");
+    setFlash("Note saved to " + (data.folder || TOP_LEVEL.toLowerCase()) + ".");
   };
 
   const createSpace = (v) => {
@@ -283,6 +324,34 @@ export default function Screen() {
       },
     ]);
     setFlash(data.email + " can now open this space.");
+  };
+
+  // AC-017: deleting a note removes it from the space, server-side, so it no longer
+  // appears in its listing for any member. A refused deletion leaves the note as it
+  // was and shows why.
+  const deleteNote = async () => {
+    const target = confirmNote;
+    if (!target) return;
+    setDeleteNoteError("");
+    setDeletingNote(true);
+    const { error, response } = await api.DELETE("/notes/{id}", {
+      params: { path: { id: target.id } },
+    });
+    setDeletingNote(false);
+    if (error) {
+      const status = response?.status;
+      setDeleteNoteError(
+        status === 404
+          ? "This note no longer exists."
+          : status === 403
+            ? "You are not a member of this space."
+            : "Could not delete that note. Try again.",
+      );
+      return;
+    }
+    setNotes((prev) => prev.filter((n) => n.id !== target.id));
+    setFlash("“" + target.title + "” deleted.");
+    setConfirmNote(null);
   };
 
   // AC-011: removing a member revokes their access to the space and its notes, and
@@ -370,10 +439,7 @@ export default function Screen() {
             <Button
               className={"h-12 px-6 text-base font-semibold " + focus}
               style={btnPrimary}
-              onClick={() => {
-                setComposing(true);
-                setConfirmNote(null);
-              }}
+              onClick={openComposer}
             >
               <Plus className="mr-2 h-4 w-4" aria-hidden="true" /> Write a note
             </Button>
@@ -637,46 +703,92 @@ export default function Screen() {
                         Headings, bold and lists are kept when the note is saved. Members of this
                         space see it straight away.
                       </p>
-                      <div className="mt-5">
-                        <DataForm
-                          fields={[
-                            {
-                              key: "title",
-                              label: "Note title",
-                              required: true,
-                              placeholder: "Storm response: 18 Dec briefing",
-                            },
-                            {
-                              key: "folder",
-                              label: "Folder",
-                              type: "select",
-                              options: [TOP_LEVEL, ...spaceFolders],
-                            },
-                            {
-                              key: "tags",
-                              label: "Tags, separated by commas",
-                              placeholder: "incident, substation",
-                            },
-                            {
-                              key: "content",
-                              label: "Note",
-                              type: "textarea",
-                              required: true,
-                              placeholder: "What happened, what we decided, what happens next.",
-                            },
-                          ]}
-                          submitLabel="Save note"
-                          successMessage="Note saved to this space."
-                          onSubmit={addNote}
-                        />
-                      </div>
-                      <Button
-                        className={"mt-4 h-11 px-4 text-sm " + focus}
-                        style={btnPlain}
-                        onClick={() => setComposing(false)}
-                      >
-                        Discard draft
-                      </Button>
+                      <form className="mt-5 space-y-5" onSubmit={submitNote}>
+                        <div>
+                          <Label htmlFor="note-title-input" className="text-sm font-semibold">
+                            Note title
+                          </Label>
+                          <Input
+                            id="note-title-input"
+                            className={"mt-2 h-11 " + focus}
+                            style={{ ...mono, ...hard }}
+                            value={noteTitle}
+                            onChange={(e) => setNoteTitle(e.target.value)}
+                            placeholder="Storm response: 18 Dec briefing"
+                          />
+                        </div>
+                        <div className="grid gap-5 sm:grid-cols-2">
+                          <div>
+                            <Label htmlFor="note-folder-select" className="text-sm font-semibold">
+                              Folder
+                            </Label>
+                            <Select
+                              id="note-folder-select"
+                              className={"mt-2 h-11 " + focus}
+                              style={{ ...mono, ...hard }}
+                              value={noteFolder}
+                              onChange={(e) => setNoteFolder(e.target.value)}
+                            >
+                              {[TOP_LEVEL, ...spaceFolders].map((n) => (
+                                <option key={n} value={n}>
+                                  {n}
+                                </option>
+                              ))}
+                            </Select>
+                          </div>
+                          <div>
+                            <Label htmlFor="note-tags-input" className="text-sm font-semibold">
+                              Tags, separated by commas
+                            </Label>
+                            <Input
+                              id="note-tags-input"
+                              className={"mt-2 h-11 " + focus}
+                              style={{ ...mono, ...hard }}
+                              value={noteTags}
+                              onChange={(e) => setNoteTags(e.target.value)}
+                              placeholder="incident, substation"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <Label htmlFor="note-content-editor" className="text-sm font-semibold">
+                            Note
+                          </Label>
+                          <div className="mt-2">
+                            <RichTextEditor
+                              id="note-content-editor"
+                              value={noteContent}
+                              onChange={setNoteContent}
+                              rows={10}
+                              placeholder="What happened, what we decided, what happens next."
+                            />
+                          </div>
+                        </div>
+                        {noteError && (
+                          <p role="alert" className="flex items-start gap-2 text-sm" style={mono}>
+                            <AlertCircle className="mt-[2px] h-4 w-4 shrink-0" aria-hidden="true" />
+                            {noteError}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-3">
+                          <Button
+                            type="submit"
+                            className={"h-11 px-5 text-sm font-semibold " + focus}
+                            style={btnPrimary}
+                            disabled={noteSaving}
+                          >
+                            {noteSaving ? "Saving…" : "Save note"}
+                          </Button>
+                          <Button
+                            type="button"
+                            className={"h-11 px-4 text-sm " + focus}
+                            style={btnPlain}
+                            onClick={() => setComposing(false)}
+                          >
+                            Discard draft
+                          </Button>
+                        </div>
+                      </form>
                     </section>
                   )}
 
@@ -752,9 +864,20 @@ export default function Screen() {
                         It leaves {spaceName} for every member, with its tags and attachments. This
                         cannot be undone.
                       </p>
+                      {deleteNoteError && (
+                        <p
+                          role="alert"
+                          className="mt-3 flex items-start gap-2 text-sm leading-6"
+                          style={mono}
+                        >
+                          <AlertCircle className="mt-[2px] h-4 w-4 shrink-0" aria-hidden="true" />
+                          {deleteNoteError}
+                        </p>
+                      )}
                       <div className="mt-5 flex flex-wrap gap-3">
                         <Button
                           autoFocus
+                          disabled={deletingNote}
                           className={"h-11 px-5 text-sm font-semibold " + focus}
                           style={{
                             backgroundColor: brand.accentColor,
@@ -762,15 +885,12 @@ export default function Screen() {
                             border: `3px solid ${brand.backgroundColor}`,
                             borderRadius: 0,
                           }}
-                          onClick={() => {
-                            setNotes(notes.filter((n) => n.id !== confirmNote.id));
-                            setFlash("“" + confirmNote.title + "” deleted.");
-                            setConfirmNote(null);
-                          }}
+                          onClick={deleteNote}
                         >
-                          Delete note
+                          {deletingNote ? "Deleting…" : "Delete note"}
                         </Button>
                         <Button
+                          disabled={deletingNote}
                           className={"h-11 px-5 text-sm " + focus}
                           style={{
                             backgroundColor: "transparent",
@@ -778,7 +898,10 @@ export default function Screen() {
                             border: `3px solid ${brand.backgroundColor}`,
                             borderRadius: 0,
                           }}
-                          onClick={() => setConfirmNote(null)}
+                          onClick={() => {
+                            setDeleteNoteError("");
+                            setConfirmNote(null);
+                          }}
                         >
                           Keep it
                         </Button>
@@ -834,7 +957,7 @@ export default function Screen() {
                             <Button
                               className={"h-11 px-5 text-sm font-semibold " + focus}
                               style={btnPrimary}
-                              onClick={() => setComposing(true)}
+                              onClick={openComposer}
                             >
                               Write the first note
                             </Button>
@@ -877,6 +1000,7 @@ export default function Screen() {
                               setMoving(note);
                               setConfirmNote(null);
                             } else {
+                              setDeleteNoteError("");
                               setConfirmNote(note);
                               setMoving(null);
                             }

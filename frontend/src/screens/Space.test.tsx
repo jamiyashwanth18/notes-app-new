@@ -156,6 +156,185 @@ describe("Space screen member management", () => {
   });
 });
 
+describe("Space screen note creation", () => {
+  beforeEach(() => {
+    navigateMock.mockReset();
+    getMock.mockReset();
+    postMock.mockReset();
+    deleteMock.mockReset();
+  });
+
+  it("[AC-014] writing a note with a title and rich-text content saves it to the space", async () => {
+    mockGranted({ role: "owner", notes: [] });
+    postMock.mockResolvedValue({
+      data: {
+        id: "n-99",
+        spaceId: "spc-grid",
+        title: "Storm response: 18 Dec briefing",
+        content: "# Scope\n- Bay 3\n**urgent**",
+        folder: null,
+        tags: ["incident"],
+      },
+      error: undefined,
+      response: { status: 201 },
+    });
+
+    const user = userEvent.setup();
+    render(<Screen />);
+    await screen.findByText("your role owner", { exact: false });
+
+    await user.click(screen.getByRole("button", { name: /Write a note/ }));
+    await user.type(screen.getByLabelText("Note title"), "Storm response: 18 Dec briefing");
+    await user.type(screen.getByLabelText("Tags, separated by commas"), "incident");
+    await user.type(screen.getByLabelText("Note"), "# Scope{Enter}- Bay 3{Enter}**urgent**");
+    await user.click(screen.getByRole("button", { name: "Save note" }));
+
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith(
+        "/spaces/{id}/notes",
+        expect.objectContaining({
+          params: { path: { id: "spc-grid" } },
+          body: {
+            title: "Storm response: 18 Dec briefing",
+            content: "# Scope\n- Bay 3\n**urgent**",
+            folder: null,
+            tags: ["incident"],
+          },
+        }),
+      ),
+    );
+
+    expect(await screen.findByText("Note saved to top level of the space.")).toBeInTheDocument();
+    expect(screen.getByText("Storm response: 18 Dec briefing")).toBeInTheDocument();
+  });
+
+  it("[AC-014] the rich-text toolbar writes a heading, bold text and a bulleted list", async () => {
+    mockGranted();
+    const user = userEvent.setup();
+    render(<Screen />);
+    await screen.findByText("your role owner", { exact: false });
+
+    await user.click(screen.getByRole("button", { name: /Write a note/ }));
+    await user.click(screen.getByRole("button", { name: "Heading" }));
+    expect(screen.getByLabelText("Note")).toHaveValue("# ");
+    await user.click(screen.getByRole("button", { name: "Discard draft" }));
+
+    await user.click(screen.getByRole("button", { name: /Write a note/ }));
+    await user.click(screen.getByRole("button", { name: "Bold" }));
+    expect(screen.getByLabelText("Note")).toHaveValue("**important**");
+    await user.click(screen.getByRole("button", { name: "Discard draft" }));
+
+    await user.click(screen.getByRole("button", { name: /Write a note/ }));
+    await user.click(screen.getByRole("button", { name: "Bulleted list" }));
+    expect(screen.getByLabelText("Note")).toHaveValue("- ");
+  });
+
+  it("[AC-014] a blank title is refused and no note is created", async () => {
+    mockGranted();
+    const user = userEvent.setup();
+    render(<Screen />);
+    await screen.findByText("your role owner", { exact: false });
+
+    await user.click(screen.getByRole("button", { name: /Write a note/ }));
+    await user.click(screen.getByRole("button", { name: "Save note" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Provide a title for the note.");
+    expect(postMock).not.toHaveBeenCalled();
+  });
+
+  it("[AC-014] a note create failure shows an error and adds nothing to the space", async () => {
+    mockGranted();
+    postMock.mockResolvedValue({
+      data: undefined,
+      error: { detail: "boom" },
+      response: { status: 500 },
+    });
+
+    const user = userEvent.setup();
+    render(<Screen />);
+    await screen.findByText("your role owner", { exact: false });
+
+    await user.click(screen.getByRole("button", { name: /Write a note/ }));
+    await user.type(screen.getByLabelText("Note title"), "Untitled briefing");
+    await user.click(screen.getByRole("button", { name: "Save note" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not save that note. Try again.");
+    expect(screen.queryByText("Untitled briefing")).not.toBeInTheDocument();
+  });
+});
+
+describe("Space screen note deletion", () => {
+  beforeEach(() => {
+    navigateMock.mockReset();
+    getMock.mockReset();
+    postMock.mockReset();
+    deleteMock.mockReset();
+  });
+
+  const note = {
+    id: "n-7",
+    spaceId: "spc-grid",
+    title: "Storm response: 18 Dec briefing",
+    content: "Load-shedding order and the thresholds we hold.",
+    folder: null,
+    tags: [],
+  };
+
+  it("[AC-017] deleting a note calls the delete endpoint, removes it from the listing and confirms it", async () => {
+    mockGranted({ role: "owner", notes: [note] });
+    deleteMock.mockResolvedValue({
+      data: { id: "n-7", deleted: true },
+      error: undefined,
+      response: { status: 200 },
+    });
+
+    const user = userEvent.setup();
+    render(<Screen />);
+    await screen.findByText("Storm response: 18 Dec briefing");
+
+    await user.click(
+      screen.getByRole("button", { name: "Delete Storm response: 18 Dec briefing" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Delete note" }));
+
+    await waitFor(() =>
+      expect(deleteMock).toHaveBeenCalledWith(
+        "/notes/{id}",
+        expect.objectContaining({ params: { path: { id: "n-7" } } }),
+      ),
+    );
+
+    expect(
+      await screen.findByText("“Storm response: 18 Dec briefing” deleted."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Storm response: 18 Dec briefing")).not.toBeInTheDocument();
+  });
+
+  it("[AC-017] a refused deletion keeps the note in the listing and reports it", async () => {
+    mockGranted({ role: "owner", notes: [note] });
+    deleteMock.mockResolvedValue({
+      data: undefined,
+      error: { detail: "forbidden" },
+      response: { status: 403 },
+    });
+
+    const user = userEvent.setup();
+    render(<Screen />);
+    await screen.findByText("Storm response: 18 Dec briefing");
+
+    await user.click(
+      screen.getByRole("button", { name: "Delete Storm response: 18 Dec briefing" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Delete note" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("You are not a member of this space.");
+    expect(screen.getByText("Storm response: 18 Dec briefing")).toBeInTheDocument();
+  });
+});
+
 describe("Space screen access handling", () => {
   beforeEach(() => {
     navigateMock.mockReset();

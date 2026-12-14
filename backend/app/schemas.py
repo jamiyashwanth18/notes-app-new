@@ -143,12 +143,28 @@ class RemoveMemberResponse(ApiModel):
     removed: bool = True
 
 
+class NoteCreateRequest(ApiModel):
+    """What POST /spaces/{id}/notes takes: a title and rich-text content for a new
+    note in that space (US-007, AC-014). `content` carries the note's formatting
+    (headings, bold, lists, ...) as the editor serialises it, preserved exactly as
+    submitted. A blank `title` is refused with TITLE_REQUIRED and no note is created
+    (AC-014); a caller who is not a member of the space is refused with
+    NOT_SPACE_MEMBER."""
+
+    title: str
+    content: str = ""
+    folder: str | None = None
+    tags: list[str] = []
+
+
 class NoteResponse(ApiModel):
-    """A note as a space member sees it (US-006): what GET /notes/{id} returns, and
-    what each entry of GET /spaces/{id}/notes' list is. Refused with NOTE_NOT_FOUND
-    when `id` names no note, and with NOT_SPACE_MEMBER when the caller does not
-    belong to the space the note is in (AC-012); a member sees the note according to
-    their role in the space (AC-013)."""
+    """A note as a space member sees it (US-006, US-007): what GET /notes/{id} and
+    POST /spaces/{id}/notes return, and what each entry of GET /spaces/{id}/notes'
+    list is. `content` carries the note's rich-text formatting (headings, bold,
+    lists, ...) exactly as it was created (AC-014). Refused with NOTE_NOT_FOUND when
+    `id` names no note, and with NOT_SPACE_MEMBER when the caller does not belong to
+    the space the note is in (AC-012); a member sees the note according to their
+    role in the space (AC-013)."""
 
     id: str
     space_id: str
@@ -158,10 +174,34 @@ class NoteResponse(ApiModel):
     tags: list[str] = []
 
 
+class NoteUpdateRequest(ApiModel):
+    """What PUT /notes/{id} takes: the fields of a note to change (US-008, AC-015).
+    Only a member whose role in the note's space permits editing may use this; a
+    signed-in user who is not a member of the space is refused with
+    NOT_SPACE_MEMBER and the note is left unchanged (AC-016)."""
+
+    title: str | None = None
+    content: str | None = None
+    folder: str | None = None
+    tags: list[str] | None = None
+
+
+class NoteDeleteResponse(ApiModel):
+    """What DELETE /notes/{id} returns once the note is removed (US-009, AC-017):
+    confirmation that it is gone. It no longer appears in GET /spaces/{id}/notes'
+    list for any member, and GET /notes/{id} for this id now returns NOTE_NOT_FOUND.
+    Refused with NOTE_NOT_FOUND when `id` already names no note, and with
+    NOT_SPACE_MEMBER when the caller does not belong to the space it is in."""
+
+    id: str
+    deleted: bool = True
+
+
 class NoteListResponse(ApiModel):
     """What GET /spaces/{id}/notes returns: the notes of that space the caller
-    belongs to (US-006, AC-013), optionally narrowed to one `folder` or `tag`.
-    Refused with NOT_SPACE_MEMBER when the caller is not a member of the space
-    (AC-012), and with SPACE_NOT_FOUND when `id` names no space."""
+    belongs to (US-006, AC-013; US-007, AC-014), optionally narrowed to one
+    `folder` or `tag`. Refused with NOT_SPACE_MEMBER when the caller is not a
+    member of the space (AC-012), and with SPACE_NOT_FOUND when `id` names no
+    space."""
 
     notes: list[NoteResponse]

@@ -216,6 +216,11 @@ export interface paths {
          *     SPACE_NOT_FOUND when `id` names no space, USER_NOT_FOUND when `body.user_id`
          *     names no authorised user, and ALREADY_MEMBER when that user already belongs to
          *     the space.
+         *
+         *     `role` is not part of this sprint's committed AddMemberRequest, but US-006
+         *     (AC-013) needs a way to add a member as an editor or a viewer rather than the
+         *     plain default; read directly off the body so the committed schema is untouched
+         *     while still accepting it when a caller sends one.
          */
         post: operations["add_member_spaces__id__members_post"];
         delete?: never;
@@ -244,6 +249,74 @@ export interface paths {
          *     `user_id` names no current member of it.
          */
         delete: operations["remove_member_spaces__id__members__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{id}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Space Notes Route
+         * @description List the notes of a space, optionally narrowed to one `folder` or `tag`
+         *     (US-007, AC-014). Refused with SPACE_NOT_FOUND when `id` names no space, and
+         *     with NOT_SPACE_MEMBER when the caller does not belong to it.
+         */
+        get: operations["list_space_notes_route_spaces__id__notes_get"];
+        put?: never;
+        /**
+         * Create Space Note
+         * @description Create a rich-text note in a space (US-007, AC-014): any member of the space
+         *     may add one, with its formatting preserved. Refused with TITLE_REQUIRED when
+         *     `title` is blank, with SPACE_NOT_FOUND when `id` names no space, and with
+         *     NOT_SPACE_MEMBER when the caller does not belong to it.
+         */
+        post: operations["create_space_note_spaces__id__notes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Note
+         * @description Read a note, with its rich-text formatting preserved (US-007, AC-014).
+         *     Refused with NOTE_NOT_FOUND when `id` names no note, and with NOT_SPACE_MEMBER
+         *     when the caller does not belong to the space it is in.
+         */
+        get: operations["get_note_notes__id__get"];
+        /**
+         * Edit Note
+         * @description Edit a note's title, content, folder or tags (US-008, AC-015): a member
+         *     whose role in its space permits editing may save changes, which are then shown
+         *     to other members when they next open the note. Refused with NOTE_NOT_FOUND
+         *     when `id` names no note, with NOT_SPACE_MEMBER when the caller does not belong
+         *     to its space and the note is left unchanged (AC-016, NFR-001), and with
+         *     NOT_PERMITTED_TO_EDIT when they belong to it but their role there only permits
+         *     reading.
+         */
+        put: operations["edit_note_notes__id__put"];
+        post?: never;
+        /**
+         * Delete Note
+         * @description Delete a note after confirmation (US-009, AC-017): any member of its space may
+         *     remove it, and it then no longer appears in the space's listings for any member.
+         *     Refused with NOTE_NOT_FOUND when `id` names no note, and with NOT_SPACE_MEMBER
+         *     when the caller does not belong to the space it is in.
+         */
+        delete: operations["delete_note_notes__id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -286,50 +359,6 @@ export interface paths {
          *     names no space, and with NOT_SPACE_MEMBER when the caller does not belong to it.
          */
         get: operations["get_space_spaces__id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/spaces/{id}/notes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Space Notes
-         * @description List the notes of a space, optionally narrowed to one `folder` or `tag`
-         *     (US-006, AC-013). Refused with SPACE_NOT_FOUND when `id` names no space, and
-         *     with NOT_SPACE_MEMBER when the caller does not belong to it (AC-012).
-         */
-        get: operations["list_space_notes_spaces__id__notes_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/notes/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Note
-         * @description Read a note (US-006, AC-012, AC-013). Refused with NOTE_NOT_FOUND when `id`
-         *     names no note, and with NOT_SPACE_MEMBER when the caller does not belong to the
-         *     space it is in.
-         */
-        get: operations["get_note_notes__id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -466,11 +495,54 @@ export interface components {
             revoked: boolean;
         };
         /**
+         * NoteCreateRequest
+         * @description What POST /spaces/{id}/notes takes: a title and rich-text content for a new
+         *     note in that space (US-007, AC-014). `content` carries the note's formatting
+         *     (headings, bold, lists, ...) as the editor serialises it, preserved exactly as
+         *     submitted. A blank `title` is refused with TITLE_REQUIRED and no note is created
+         *     (AC-014); a caller who is not a member of the space is refused with
+         *     NOT_SPACE_MEMBER.
+         */
+        NoteCreateRequest: {
+            /** Title */
+            title: string;
+            /**
+             * Content
+             * @default
+             */
+            content: string;
+            /** Folder */
+            folder?: string | null;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+        };
+        /**
+         * NoteDeleteResponse
+         * @description What DELETE /notes/{id} returns once the note is removed (US-009, AC-017):
+         *     confirmation that it is gone. It no longer appears in GET /spaces/{id}/notes'
+         *     list for any member, and GET /notes/{id} for this id now returns NOTE_NOT_FOUND.
+         *     Refused with NOTE_NOT_FOUND when `id` already names no note, and with
+         *     NOT_SPACE_MEMBER when the caller does not belong to the space it is in.
+         */
+        NoteDeleteResponse: {
+            /** Id */
+            id: string;
+            /**
+             * Deleted
+             * @default true
+             */
+            deleted: boolean;
+        };
+        /**
          * NoteListResponse
          * @description What GET /spaces/{id}/notes returns: the notes of that space the caller
-         *     belongs to (US-006, AC-013), optionally narrowed to one `folder` or `tag`.
-         *     Refused with NOT_SPACE_MEMBER when the caller is not a member of the space
-         *     (AC-012), and with SPACE_NOT_FOUND when `id` names no space.
+         *     belongs to (US-006, AC-013; US-007, AC-014), optionally narrowed to one
+         *     `folder` or `tag`. Refused with NOT_SPACE_MEMBER when the caller is not a
+         *     member of the space (AC-012), and with SPACE_NOT_FOUND when `id` names no
+         *     space.
          */
         NoteListResponse: {
             /** Notes */
@@ -478,11 +550,13 @@ export interface components {
         };
         /**
          * NoteResponse
-         * @description A note as a space member sees it (US-006): what GET /notes/{id} returns, and
-         *     what each entry of GET /spaces/{id}/notes' list is. Refused with NOTE_NOT_FOUND
-         *     when `id` names no note, and with NOT_SPACE_MEMBER when the caller does not
-         *     belong to the space the note is in (AC-012); a member sees the note according to
-         *     their role in the space (AC-013).
+         * @description A note as a space member sees it (US-006, US-007): what GET /notes/{id} and
+         *     POST /spaces/{id}/notes return, and what each entry of GET /spaces/{id}/notes'
+         *     list is. `content` carries the note's rich-text formatting (headings, bold,
+         *     lists, ...) exactly as it was created (AC-014). Refused with NOTE_NOT_FOUND when
+         *     `id` names no note, and with NOT_SPACE_MEMBER when the caller does not belong to
+         *     the space the note is in (AC-012); a member sees the note according to their
+         *     role in the space (AC-013).
          */
         NoteResponse: {
             /** Id */
@@ -500,6 +574,23 @@ export interface components {
              * @default []
              */
             tags: string[];
+        };
+        /**
+         * NoteUpdateRequest
+         * @description What PUT /notes/{id} takes: the fields of a note to change (US-008, AC-015).
+         *     Only a member whose role in the note's space permits editing may use this; a
+         *     signed-in user who is not a member of the space is refused with
+         *     NOT_SPACE_MEMBER and the note is left unchanged (AC-016).
+         */
+        NoteUpdateRequest: {
+            /** Title */
+            title?: string | null;
+            /** Content */
+            content?: string | null;
+            /** Folder */
+            folder?: string | null;
+            /** Tags */
+            tags?: string[] | null;
         };
         /**
          * RemoveMemberResponse
@@ -1085,36 +1176,12 @@ export interface operations {
             };
         };
     };
-    home_home_get: {
+    list_space_notes_route_spaces__id__notes_get: {
         parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HomeResponse"];
-                };
+            query?: {
+                folder?: string | null;
+                tag?: string | null;
             };
-            /** @description Sign in first. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    get_space_spaces__id__get: {
-        parameters: {
-            query?: never;
             header?: never;
             path: {
                 id: string;
@@ -1129,7 +1196,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SpaceResponse"];
+                    "application/json": components["schemas"]["NoteListResponse"];
                 };
             };
             /** @description Sign in first. */
@@ -1164,28 +1231,36 @@ export interface operations {
             };
         };
     };
-    list_space_notes_spaces__id__notes_get: {
+    create_space_note_spaces__id__notes_post: {
         parameters: {
-            query?: {
-                folder?: string | null;
-                tag?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 id: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteCreateRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NoteListResponse"];
+                    "application/json": components["schemas"]["NoteResponse"];
                 };
+            };
+            /** @description Provide a title for the note. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Sign in first. */
             401: {
@@ -1254,6 +1329,193 @@ export interface operations {
                 content?: never;
             };
             /** @description Note not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_note_notes__id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your role in this space does not permit editing its notes. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Note not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_note_notes__id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteDeleteResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You are not a member of this space. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Note not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    home_home_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_space_spaces__id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceResponse"];
+                };
+            };
+            /** @description Sign in first. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You are not a member of this space. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Space not found. */
             404: {
                 headers: {
                     [name: string]: unknown;

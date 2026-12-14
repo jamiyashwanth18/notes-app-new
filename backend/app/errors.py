@@ -93,8 +93,15 @@ NOTE_NOT_FOUND = (
     "Note not found.",
 )
 
-# PUT /notes/{id} (US-006, AC-013): the caller belongs to the note's space, but their
-# role in it (e.g. "viewer") does not permit editing, only reading.
+# POST /spaces/{id}/notes (US-007, AC-014): submitted with no title, or a blank one.
+# The note is not created and the caller is prompted to provide a title.
+TITLE_REQUIRED = (
+    status.HTTP_400_BAD_REQUEST,
+    "Provide a title for the note.",
+)
+
+# PUT /notes/{id} (US-008, AC-015, AC-016): the caller belongs to the note's space,
+# but their role in it (e.g. "viewer") does not permit editing, only reading.
 NOT_PERMITTED_TO_EDIT = (
     status.HTTP_403_FORBIDDEN,
     "Your role in this space does not permit editing its notes.",

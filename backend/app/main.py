@@ -17,7 +17,7 @@ from sqlalchemy import inspect
 
 from app import auth
 from app.database import DATABASE_URL, engine
-from app.routers import admin, spaces, sso_auth, stubs
+from app.routers import admin, notes, spaces, sso_auth, stubs
 from app.seed import seed_from_env
 from app.services import configured_services
 
@@ -87,6 +87,7 @@ app.include_router(auth.router)
 app.include_router(sso_auth.router)
 app.include_router(admin.router)
 app.include_router(spaces.router)
+app.include_router(notes.router)
 app.include_router(stubs.router)
 
 
