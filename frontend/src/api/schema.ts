@@ -299,11 +299,13 @@ export interface paths {
         get: operations["get_note_notes__id__get"];
         /**
          * Edit Note
-         * @description Edit a note (US-006, AC-013): a member whose role in its space permits
-         *     editing may change its title, content, folder or tags. Refused with
-         *     NOTE_NOT_FOUND when `id` names no note, NOT_SPACE_MEMBER when the caller does
-         *     not belong to its space (AC-012), and NOT_PERMITTED_TO_EDIT when they belong to
-         *     it but their role there only permits reading.
+         * @description Edit a note's title, content, folder or tags (US-008, AC-015): a member
+         *     whose role in its space permits editing may save changes, which are then shown
+         *     to other members when they next open the note. Refused with NOTE_NOT_FOUND
+         *     when `id` names no note, with NOT_SPACE_MEMBER when the caller does not belong
+         *     to its space and the note is left unchanged (AC-016, NFR-001), and with
+         *     NOT_PERMITTED_TO_EDIT when they belong to it but their role there only permits
+         *     reading.
          */
         put: operations["edit_note_notes__id__put"];
         post?: never;
@@ -551,12 +553,10 @@ export interface components {
         };
         /**
          * NoteUpdateRequest
-         * @description What PUT /notes/{id} takes: the fields of a note to change (US-006, AC-013).
-         *     Not part of this sprint's committed API spec yet (see
-         *     tests/integration/test_us006_access_control.py's docstring). Only a member whose
-         *     role in the note's space permits editing may use this; a viewer-only member is
-         *     refused with NOT_PERMITTED_TO_EDIT, and a non-member with NOT_SPACE_MEMBER
-         *     (AC-012).
+         * @description What PUT /notes/{id} takes: the fields of a note to change (US-008, AC-015).
+         *     Only a member whose role in the note's space permits editing may use this; a
+         *     signed-in user who is not a member of the space is refused with
+         *     NOT_SPACE_MEMBER and the note is left unchanged (AC-016).
          */
         NoteUpdateRequest: {
             /** Title */

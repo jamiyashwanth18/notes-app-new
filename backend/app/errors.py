@@ -100,8 +100,8 @@ TITLE_REQUIRED = (
     "Provide a title for the note.",
 )
 
-# PUT /notes/{id} (US-006, AC-013): the caller belongs to the note's space, but their
-# role in it (e.g. "viewer") does not permit editing, only reading.
+# PUT /notes/{id} (US-008, AC-015, AC-016): the caller belongs to the note's space,
+# but their role in it (e.g. "viewer") does not permit editing, only reading.
 NOT_PERMITTED_TO_EDIT = (
     status.HTTP_403_FORBIDDEN,
     "Your role in this space does not permit editing its notes.",

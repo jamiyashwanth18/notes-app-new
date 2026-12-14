@@ -174,6 +174,18 @@ class NoteResponse(ApiModel):
     tags: list[str] = []
 
 
+class NoteUpdateRequest(ApiModel):
+    """What PUT /notes/{id} takes: the fields of a note to change (US-008, AC-015).
+    Only a member whose role in the note's space permits editing may use this; a
+    signed-in user who is not a member of the space is refused with
+    NOT_SPACE_MEMBER and the note is left unchanged (AC-016)."""
+
+    title: str | None = None
+    content: str | None = None
+    folder: str | None = None
+    tags: list[str] | None = None
+
+
 class NoteListResponse(ApiModel):
     """What GET /spaces/{id}/notes returns: the notes of that space the caller
     belongs to (US-006, AC-013; US-007, AC-014), optionally narrowed to one

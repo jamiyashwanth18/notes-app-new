@@ -771,10 +771,10 @@
       },
       "put": {
         "tags": [
-          "Stubs"
+          "Notes"
         ],
         "summary": "Edit Note",
-        "description": "Edit a note (US-006, AC-013): a member whose role in its space permits\nediting may change its title, content, folder or tags. Refused with\nNOTE_NOT_FOUND when `id` names no note, NOT_SPACE_MEMBER when the caller does\nnot belong to its space (AC-012), and NOT_PERMITTED_TO_EDIT when they belong to\nit but their role there only permits reading.",
+        "description": "Edit a note's title, content, folder or tags (US-008, AC-015): a member\nwhose role in its space permits editing may save changes, which are then shown\nto other members when they next open the note. Refused with NOTE_NOT_FOUND\nwhen `id` names no note, with NOT_SPACE_MEMBER when the caller does not belong\nto its space and the note is left unchanged (AC-016, NFR-001), and with\nNOT_PERMITTED_TO_EDIT when they belong to it but their role there only permits\nreading.",
         "operationId": "edit_note_notes__id__put",
         "security": [
           {
@@ -1269,7 +1269,7 @@
         },
         "type": "object",
         "title": "NoteUpdateRequest",
-        "description": "What PUT /notes/{id} takes: the fields of a note to change (US-006, AC-013).\nNot part of this sprint's committed API spec yet (see\ntests/integration/test_us006_access_control.py's docstring). Only a member whose\nrole in the note's space permits editing may use this; a viewer-only member is\nrefused with NOT_PERMITTED_TO_EDIT, and a non-member with NOT_SPACE_MEMBER\n(AC-012)."
+        "description": "What PUT /notes/{id} takes: the fields of a note to change (US-008, AC-015).\nOnly a member whose role in the note's space permits editing may use this; a\nsigned-in user who is not a member of the space is refused with\nNOT_SPACE_MEMBER and the note is left unchanged (AC-016)."
       },
       "RemoveMemberResponse": {
         "properties": {

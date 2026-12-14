@@ -1,9 +1,9 @@
-"""US-007: Create a rich-text note.
+"""US-007: Create a rich-text note. US-008: Edit a note collaboratively.
 
-Declares GET /spaces/{id}/notes, POST /spaces/{id}/notes and GET /notes/{id}: their
-models and error responses are final (AC-014). Moved out of app/routers/stubs.py
-now that US-007 commits them to the API spec; PUT /notes/{id} and GET /spaces/{id}
-are not part of this story and stay there.
+Declares GET /spaces/{id}/notes, POST /spaces/{id}/notes, GET /notes/{id} and
+PUT /notes/{id}: their models and error responses are final (AC-014; AC-015,
+AC-016). Moved out of app/routers/stubs.py now that US-007 and US-008 commit them
+to the API spec; GET /spaces/{id} is not part of either story and stays there.
 
 Every route shares the `current_user` dependency, so the session rules US-002 and
 US-003 already enforce (an expired, revoked, or deactivated-account session is
@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.auth import current_user
 from app.database import get_db
 from app.errors import (
+    NOT_PERMITTED_TO_EDIT,
     NOT_SIGNED_IN,
     NOT_SPACE_MEMBER,
     NOTE_NOT_FOUND,
@@ -25,8 +26,13 @@ from app.errors import (
     TITLE_REQUIRED,
 )
 from app.models import Note, User
-from app.schemas import NoteCreateRequest, NoteListResponse, NoteResponse
-from app.services import create_note_for_member, get_note_for_member, list_space_notes
+from app.schemas import NoteCreateRequest, NoteListResponse, NoteResponse, NoteUpdateRequest
+from app.services import (
+    create_note_for_member,
+    get_note_for_member,
+    list_space_notes,
+    update_note_for_member,
+)
 
 router = APIRouter(tags=["Notes"])
 
@@ -114,4 +120,39 @@ def get_note(
     Refused with NOTE_NOT_FOUND when `id` names no note, and with NOT_SPACE_MEMBER
     when the caller does not belong to the space it is in."""
     note = get_note_for_member(db, user, id)
+    return _to_response(note)
+
+
+@router.put(
+    "/notes/{id}",
+    responses={
+        NOT_SIGNED_IN[0]: {"description": NOT_SIGNED_IN[1]},
+        NOTE_NOT_FOUND[0]: {"description": NOTE_NOT_FOUND[1]},
+        NOT_SPACE_MEMBER[0]: {"description": NOT_SPACE_MEMBER[1]},
+        NOT_PERMITTED_TO_EDIT[0]: {"description": NOT_PERMITTED_TO_EDIT[1]},
+    },
+)
+def edit_note(
+    id: str,
+    body: NoteUpdateRequest,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> NoteResponse:
+    """Edit a note's title, content, folder or tags (US-008, AC-015): a member
+    whose role in its space permits editing may save changes, which are then shown
+    to other members when they next open the note. Refused with NOTE_NOT_FOUND
+    when `id` names no note, with NOT_SPACE_MEMBER when the caller does not belong
+    to its space and the note is left unchanged (AC-016, NFR-001), and with
+    NOT_PERMITTED_TO_EDIT when they belong to it but their role there only permits
+    reading."""
+    note = update_note_for_member(
+        db,
+        user,
+        id,
+        title=body.title,
+        content=body.content,
+        folder=body.folder,
+        tags=body.tags,
+    )
+    db.commit()
     return _to_response(note)

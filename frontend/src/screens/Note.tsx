@@ -5,7 +5,7 @@ import React from "react";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
-import { RichTextContent } from "@/lib/rich-text";
+import { RichTextContent, RichTextEditor } from "@/lib/rich-text";
 import { api } from "@/api/client";
 
 const { ArrowLeft, AlertCircle } = Icons;
@@ -46,11 +46,60 @@ export default function Screen() {
   const [note, setNote] = React.useState(null);
   const [deniedMessage, setDeniedMessage] = React.useState("");
 
+  // AC-015 / AC-016: editing a note's content, and saving it so other members see
+  // the update when they next open the note. A caller whose edit is refused (not a
+  // member of the note's space, or a role here that only permits reading) sees why,
+  // and the note itself is left exactly as it was.
+  const [editing, setEditing] = React.useState(false);
+  const [editTitle, setEditTitle] = React.useState("");
+  const [editContent, setEditContent] = React.useState("");
+  const [saving, setSaving] = React.useState(false);
+  const [saveError, setSaveError] = React.useState("");
+
+  const startEdit = () => {
+    if (!note) return;
+    setEditTitle(note.title);
+    setEditContent(note.content);
+    setSaveError("");
+    setEditing(true);
+  };
+
+  const cancelEdit = () => {
+    setEditing(false);
+    setSaveError("");
+  };
+
+  const saveEdit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setSaveError("");
+    const { data, error, response } = await api.PUT("/notes/{id}", {
+      params: { path: { id: noteId } },
+      body: { title: editTitle, content: editContent },
+    });
+    setSaving(false);
+    if (error || !data) {
+      const status = response?.status;
+      setSaveError(
+        status === 403
+          ? "You cannot edit this note. The note was not changed."
+          : status === 404
+            ? "This note does not exist."
+            : "Could not save your changes. Try again.",
+      );
+      return;
+    }
+    setNote(data);
+    setEditing(false);
+  };
+
   const load = React.useCallback(() => {
     let cancelled = false;
     setState("loading");
     setNote(null);
     setDeniedMessage("");
+    setEditing(false);
+    setSaveError("");
 
     (async () => {
       const { data, error, response } = await api.GET("/notes/{id}", {
@@ -179,16 +228,59 @@ export default function Screen() {
         </section>
       ) : (
         <article className="bg-white pnl p-6 sm:p-8" aria-labelledby="note-title">
-          <h1
-            id="note-title"
-            className="text-4xl leading-[1.05] sm:text-5xl"
-            style={{ fontFamily: brand.fontHeading }}
-          >
-            {note.title}
-          </h1>
-          <div className="mt-6 max-w-[68ch] text-[15px]">
-            <RichTextContent content={note.content} />
-          </div>
+          {editing ? (
+            <form onSubmit={saveEdit}>
+              <label htmlFor="note-edit-title" className="sr-only">
+                Title
+              </label>
+              <input
+                id="note-edit-title"
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                className="w-full text-4xl leading-[1.05] sm:text-5xl"
+                style={{ fontFamily: brand.fontHeading }}
+              />
+              <div className="mt-6 max-w-[68ch] text-[15px]">
+                <RichTextEditor
+                  id="note-edit-content"
+                  value={editContent}
+                  onChange={setEditContent}
+                />
+              </div>
+              {saveError ? (
+                <p
+                  className="mt-4 flex items-center gap-2 text-[14px]"
+                  style={{ color: brand.primaryColor }}
+                >
+                  <AlertCircle size={16} aria-hidden="true" /> {saveError}
+                </p>
+              ) : null}
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Btn accent type="submit" disabled={saving}>
+                  {saving ? "Saving…" : "Save"}
+                </Btn>
+                <Btn type="button" onClick={cancelEdit} disabled={saving}>
+                  Cancel
+                </Btn>
+              </div>
+            </form>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <h1
+                  id="note-title"
+                  className="text-4xl leading-[1.05] sm:text-5xl"
+                  style={{ fontFamily: brand.fontHeading }}
+                >
+                  {note.title}
+                </h1>
+                <Btn onClick={startEdit}>Edit</Btn>
+              </div>
+              <div className="mt-6 max-w-[68ch] text-[15px]">
+                <RichTextContent content={note.content} />
+              </div>
+            </>
+          )}
         </article>
       )}
     </div>

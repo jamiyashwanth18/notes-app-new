@@ -8,9 +8,11 @@ vi.mock("@/lib/navigate", () => ({
 }));
 
 const getMock = vi.fn();
+const putMock = vi.fn();
 vi.mock("@/api/client", () => ({
   api: {
     GET: (...args: unknown[]) => getMock(...args),
+    PUT: (...args: unknown[]) => putMock(...args),
   },
 }));
 
@@ -20,6 +22,7 @@ describe("Note screen", () => {
   beforeEach(() => {
     navigateMock.mockReset();
     getMock.mockReset();
+    putMock.mockReset();
   });
 
   it("[AC-014] shows a loading state while the note is being fetched", () => {
@@ -114,5 +117,98 @@ describe("Note screen", () => {
 
     await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("Recovered note")).toBeInTheDocument();
+  });
+
+  it("[AC-015] saves an edited note and shows the updated content", async () => {
+    getMock.mockResolvedValue({
+      data: {
+        id: "note-4471",
+        spaceId: "spc-grid",
+        title: "Substation 14 maintenance window, 12 January",
+        content: "Original content.",
+        folder: null,
+        tags: [],
+      },
+      error: undefined,
+      response: { status: 200 },
+    });
+    putMock.mockResolvedValue({
+      data: {
+        id: "note-4471",
+        spaceId: "spc-grid",
+        title: "Substation 14 maintenance window, 12 January",
+        content: "Updated content for the team.",
+        folder: null,
+        tags: [],
+      },
+      error: undefined,
+      response: { status: 200 },
+    });
+
+    const user = userEvent.setup();
+    render(<Screen />);
+
+    expect(
+      await screen.findByText("Substation 14 maintenance window, 12 January"),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+
+    const textarea = document.getElementById("note-edit-content") as HTMLTextAreaElement;
+    await user.clear(textarea);
+    await user.type(textarea, "Updated content for the team.");
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(putMock).toHaveBeenCalledTimes(1));
+    expect(putMock).toHaveBeenCalledWith(
+      "/notes/{id}",
+      expect.objectContaining({
+        params: { path: { id: "NOTE-4471" } },
+        body: expect.objectContaining({ content: "Updated content for the team." }),
+      }),
+    );
+    expect(await screen.findByText("Updated content for the team.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+  });
+
+  it("[AC-016] a non-member's edit is refused and the note is not changed", async () => {
+    getMock.mockResolvedValue({
+      data: {
+        id: "note-4471",
+        spaceId: "spc-grid",
+        title: "Substation 14 maintenance window, 12 January",
+        content: "Original content.",
+        folder: null,
+        tags: [],
+      },
+      error: undefined,
+      response: { status: 200 },
+    });
+    putMock.mockResolvedValue({
+      data: undefined,
+      error: { detail: "forbidden" },
+      response: { status: 403 },
+    });
+
+    const user = userEvent.setup();
+    render(<Screen />);
+
+    expect(
+      await screen.findByText("Substation 14 maintenance window, 12 January"),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const textarea = document.getElementById("note-edit-content") as HTMLTextAreaElement;
+    await user.clear(textarea);
+    await user.type(textarea, "Attempted change.");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(
+      await screen.findByText("You cannot edit this note. The note was not changed."),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText("Original content.")).toBeInTheDocument();
   });
 });
